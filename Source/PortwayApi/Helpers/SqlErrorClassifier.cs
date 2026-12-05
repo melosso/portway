@@ -73,6 +73,7 @@ public static class SqlErrorClassifier
         SqlException sql => $"SqlServer #{sql.Number} severity {sql.Class} state {sql.State}",
         PostgresException pg => $"PostgreSql SQLSTATE {pg.SqlState}",
         MySqlException my => $"MySql #{my.Number} SQLSTATE {my.SqlState}",
+        SqliteException sqlite => $"Sqlite #{sqlite.SqliteErrorCode} extended {sqlite.SqliteExtendedErrorCode}",
         _ => ex.GetType().Name
     };
 }
