@@ -103,7 +103,11 @@ A request by id (`/api/prod/Products/PROD001`) returns the row without the envel
 
 ## Errors
 
-Malformed options return `400` with "Invalid OData query. Check $filter, $select, $orderby and $expand syntax."; columns outside `AllowedColumns` in `$select` return `400` with "Selected columns not allowed: …". A navigation path in `$filter` or `$orderby` (`Category/Name`) returns `400` with "Navigation paths are not supported in $filter or $orderby: …". Related rows are read with [`$expand`](/reference/expand).
+Malformed options return `400` with "Invalid OData query. Check $filter, $select, $orderby and $expand syntax."; columns outside `AllowedColumns` in `$select` return `400` with "Selected columns not allowed: …". A navigation path in `$filter` or `$orderby` (`Category/Name`) returns `400` with "Navigation paths are not supported in $filter or $orderby: …".
+
+Options that the endpoint doesn't support, e.g. `$search`, `$apply`, `$format`, returns `400` with "Query option '…' is not supported by this endpoint.".
+
+The same rules apply to the duplicate values and for fields of a QUERY body. Proxy endpoints send `$` options to the connected service unchanged.
 
 ## Related topics
 

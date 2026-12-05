@@ -31,7 +31,7 @@ public class SqlEndpointTests : ApiTestBase
             .Returns(mockQueryResult);
 
         // Act
-        var response = await _client.GetAsync($"/api/{testEnv}/{endpointName}?$filter=ItemCode eq 'TEST001'", TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync($"/api/{testEnv}/{endpointName}?$filter=ProductNumber eq 'TEST001'", TestContext.Current.CancellationToken);
 
         // The converter runs before any database access; SQL availability does not change the result
         _mockODataToSqlConverter.Verify(

@@ -83,6 +83,13 @@ public sealed partial class DynamicEndpointDocumentFilter
         var schema = CreateSchemaFromJsonNode(jsonNode);
         var example = CreateMockFromJsonNode(jsonNode);
 
+        if (Services.StaticRequestHandler.SupportedOptions(definition) == Helpers.ODataReadOptions.StaticJsonOptions)
+        {
+            schema = DynamicEndpointDocumentFilter.StaticCollectionSchema(schema.Items ?? schema);
+            var items = example as JsonArray ?? [example];
+            example = new JsonObject { ["success"] = true, ["count"] = items.Count, ["value"] = items, ["nextLink"] = null };
+        }
+
         UpdateEndpointDocumentation(document, definition, contentType, schema, example);
         Log.Debug("Enriched documentation for static JSON endpoint {EndpointName} with randomized mock data", endpointName);
     }

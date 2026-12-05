@@ -74,9 +74,6 @@ public sealed partial class SqlRequestHandler
         string httpMethod = "GET",
         IReadOnlyDictionary<string, string>? tenants = null)
     {
-        if (options.Top < 0 || options.Skip < 0)
-            return PortwayResults.BadRequest("$top and $skip must be zero or greater");
-
         var (select, filter, orderby, expandRaw, countRequested, top, skip) = options;
         var tenantPredicates = TenantSql.Predicates(endpoint, tenants ?? FrozenDictionary<string, string>.Empty);
         if (endpoint.HasTenancy && tenantPredicates.Count == 0)
@@ -191,7 +188,7 @@ public sealed partial class SqlRequestHandler
 
                 Log.Debug("Successfully processed TVF query for {FunctionName}", endpoint.DatabaseObjectName);
                 return PortwayResults.Collection(tvfResultList,
-                    tvfIsLastPage ? null : BuildNextLink(env, endpointName, options, top, skip, pathSegments));
+                    tvfIsLastPage ? null : options.NextLink(PagePath(env, endpointName, pathSegments), top));
             }
 
             // Step 3: Extract endpoint details
@@ -249,6 +246,10 @@ public sealed partial class SqlRequestHandler
             var columnProblem = MapODataColumns(endpoint, ref selectForQuery, ref filterForQuery, ref orderbyForQuery);
             if (columnProblem is not null)
                 return columnProblem;
+
+            // offset paging without an order returns rows in an undefined order
+            if (string.IsNullOrEmpty(orderbyForQuery) && string.IsNullOrEmpty(id) && endpoint.PrimaryKey is not null)
+                orderbyForQuery = endpoint.RecordKeyColumn;
 
             // Step 6: Prepare OData parameters (using database column names)
             var odataParams = new Dictionary<string, string>
@@ -425,7 +426,7 @@ public sealed partial class SqlRequestHandler
                 totalCount = await connection.ExecuteScalarAsync<long>(new CommandDefinition(countQuery, countParameters, cancellationToken: aborted));
             }
 
-            var nextLink = isLastPage ? null : BuildNextLink(env, endpointName, options, top, skip);
+            var nextLink = isLastPage ? null : options.NextLink(PagePath(env, endpointName), top);
             var response = CollectionResponse<object>.Of(transformedResults, nextLink, totalCount);
 
             Log.Debug("Successfully processed query for {Endpoint}", endpointName);
@@ -1108,37 +1109,8 @@ public sealed partial class SqlRequestHandler
         "recordId", "RecordId"
     };
 
-    /// <summary>
-    /// Builds the OData $skip/$top next-page link
-    /// </summary>
-    private static string BuildNextLink(
-        string env,
-        string endpointPath,
-        ODataReadOptions options,
-        int top,
-        int skip,
-        string[]? pathSegments = null)
-    {
-        var path = string.Concat((pathSegments ?? []).Select(segment => "/" + Uri.EscapeDataString(segment)));
-        var nextLink = $"/api/{env}/{EndpointVersion.RoutePath(endpointPath)}{path}?$top={top}&$skip={skip + top}";
-
-        if (!string.IsNullOrWhiteSpace(options.Select))
-            nextLink += $"&$select={Uri.EscapeDataString(options.Select)}";
-
-        if (!string.IsNullOrWhiteSpace(options.Filter))
-            nextLink += $"&$filter={Uri.EscapeDataString(options.Filter)}";
-
-        if (!string.IsNullOrWhiteSpace(options.OrderBy))
-            nextLink += $"&$orderby={Uri.EscapeDataString(options.OrderBy)}";
-
-        if (!string.IsNullOrWhiteSpace(options.Expand))
-            nextLink += $"&$expand={Uri.EscapeDataString(options.Expand)}";
-
-        if (options.Count)
-            nextLink += "&$count=true";
-
-        return nextLink;
-    }
+    private static string PagePath(string env, string endpointPath, string[]? pathSegments = null) =>
+        $"/api/{env}/{EndpointVersion.RoutePath(endpointPath)}" + string.Concat((pathSegments ?? []).Select(segment => "/" + Uri.EscapeDataString(segment)));
 
     /// <summary>
     /// Converts a JsonElement to its native CLR parameter value

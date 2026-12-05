@@ -35,14 +35,19 @@ public sealed partial class EndpointController
                 return errorResponse!;
             }
 
+            if (!ODataReadOptions.TryParseCount(Request.Query["$count"].FirstOrDefault(), out var count)
+                && endpointType is EndpointType.SQL or EndpointType.Static)
+            {
+                return PortwayResults.BadRequest(InvalidCountMessage);
+            }
+
             switch (endpointType)
             {
                 case EndpointType.SQL:
                     // Build the full key for lookup
                     var sqlKey = !string.IsNullOrEmpty(namespaceName) ? $"{namespaceName}/{endpointName}" : endpointName;
-                    var options = new ODataReadOptions(select, filter, orderby, Request.Query["$expand"].FirstOrDefault(),
-                        string.Equals(Request.Query["$count"].FirstOrDefault(), "true", StringComparison.OrdinalIgnoreCase), top, skip);
-                    return await HandleSqlGetRequest(env, sqlKey, id, remainingPath, options);
+                    var options = new ODataReadOptions(select, filter, orderby, Request.Query["$expand"].FirstOrDefault(), count, top, skip);
+                    return await HandleSqlGetRequest(env, sqlKey, id, remainingPath, options, QueryOptionNames());
                 case EndpointType.Proxy:
                     // Build the full key for lookup
                     var proxyKey = !string.IsNullOrEmpty(namespaceName) ? $"{namespaceName}/{endpointName}" : endpointName;
@@ -50,7 +55,8 @@ public sealed partial class EndpointController
                 case EndpointType.Static:
                     // Build the full key for lookup
                     var staticKey = !string.IsNullOrEmpty(namespaceName) ? $"{namespaceName}/{endpointName}" : endpointName;
-                    return await HandleStaticGetRequest(env, staticKey, select, filter, orderby, top, skip);
+                    return await HandleStaticGetRequest(env, staticKey,
+                        new ODataReadOptions(select, filter, orderby, null, count, top, skip), QueryOptionNames());
                 case EndpointType.Composite:
                     // Log warning and return 405
                     Log.Warning("Composite endpoints don't support GET requests");
@@ -112,6 +118,12 @@ public sealed partial class EndpointController
             var (endpointType, namespaceName, endpointName, id, remainingPath) = ParseEndpoint(catchall);
             Log.Debug("Processing {Type} endpoint: {Name} for QUERY", endpointType, endpointName);
 
+            if (!ODataReadOptions.TryParseCount(queryParams.Count, out var count)
+                && endpointType is EndpointType.SQL or EndpointType.Static)
+            {
+                return PortwayResults.BadRequest(InvalidCountMessage);
+            }
+
             var (isAllowed, errorResponse) = ValidateEnvironmentRestrictions(env, namespaceName, endpointName, endpointType);
             if (!isAllowed)
             {
@@ -126,13 +138,13 @@ public sealed partial class EndpointController
                     SetQueryContentLocation(env, sqlKey, queryParams);
                     return await HandleSqlGetRequest(env, sqlKey, id, remainingPath,
                         new ODataReadOptions(queryParams.Select, queryParams.Filter, queryParams.OrderBy, queryParams.Expand,
-                            queryParams.Count, queryParams.Top ?? 10, queryParams.Skip ?? 0), httpMethod: "QUERY");
+                            count, queryParams.Top ?? 10, queryParams.Skip ?? 0), queryParams.Names, httpMethod: "QUERY");
 
                 case EndpointType.Static:
                     var staticKey = !string.IsNullOrEmpty(namespaceName) ? $"{namespaceName}/{endpointName}" : endpointName;
                     return await HandleStaticGetRequest(env, staticKey,
-                        queryParams.Select, queryParams.Filter, queryParams.OrderBy,
-                        queryParams.Top ?? 10, queryParams.Skip ?? 0);
+                        new ODataReadOptions(queryParams.Select, queryParams.Filter, queryParams.OrderBy, null,
+                            count, queryParams.Top ?? 10, queryParams.Skip ?? 0), queryParams.Names);
 
                 case EndpointType.Proxy:
                     var proxyKey = !string.IsNullOrEmpty(namespaceName) ? $"{namespaceName}/{endpointName}" : endpointName;
@@ -163,10 +175,19 @@ public sealed partial class EndpointController
         public string? Filter { get; init; }
         public string? OrderBy { get; init; }
         public string? Expand { get; init; }
-        public bool Count { get; init; }
+        public string? Count { get; init; }
         public int? Top { get; init; }
         public int? Skip { get; init; }
+        public IReadOnlyList<string> Names { get; init; } = [];
     }
+
+    private const string InvalidCountMessage = "$count must be true or false";
+
+    /// <summary>
+    /// $-prefixed query option names of the request, once per occurrence
+    /// </summary>
+    private IReadOnlyList<string> QueryOptionNames() =>
+        [.. Request.Query.Where(q => q.Key.StartsWith('$')).SelectMany(q => Enumerable.Repeat(q.Key, Math.Max(1, q.Value.Count)))];
 
     /// <summary>
     /// Parses a QUERY JSON body into OData parameters. Returns null when the body is not a JSON object; empty body yields defaults
@@ -197,9 +218,15 @@ public sealed partial class EndpointController
             return null;
         }
 
-        bool Flag(string a, string b) =>
-            (root.TryGetProperty(a, out var va) || root.TryGetProperty(b, out va))
-            && (va.ValueKind == JsonValueKind.True || va.ValueKind == JsonValueKind.String && string.Equals(va.GetString(), "true", StringComparison.OrdinalIgnoreCase));
+        string? Flag(string a, string b) =>
+            !root.TryGetProperty(a, out var va) && !root.TryGetProperty(b, out va) ? null
+            : va.ValueKind switch
+            {
+                JsonValueKind.True => "true",
+                JsonValueKind.False => "false",
+                JsonValueKind.String => va.GetString(),
+                _ => va.GetRawText()
+            };
 
         return new QueryBody
         {
@@ -209,7 +236,8 @@ public sealed partial class EndpointController
             Expand = Str("$expand", "expand"),
             Count = Flag("$count", "count"),
             Top = Num("$top", "top"),
-            Skip = Num("$skip", "skip")
+            Skip = Num("$skip", "skip"),
+            Names = [.. root.EnumerateObject().Select(p => p.Name.StartsWith('$') ? p.Name : "$" + p.Name)]
         };
     }
 
@@ -223,7 +251,7 @@ public sealed partial class EndpointController
         if (!string.IsNullOrEmpty(q.Filter)) parts.Add($"$filter={Uri.EscapeDataString(q.Filter)}");
         if (!string.IsNullOrEmpty(q.OrderBy)) parts.Add($"$orderby={Uri.EscapeDataString(q.OrderBy)}");
         if (!string.IsNullOrEmpty(q.Expand)) parts.Add($"$expand={Uri.EscapeDataString(q.Expand)}");
-        if (q.Count) parts.Add("$count=true");
+        if (ODataReadOptions.TryParseCount(q.Count, out var count) && count) parts.Add("$count=true");
         if (q.Top.HasValue) parts.Add($"$top={q.Top.Value}");
         if (q.Skip.HasValue) parts.Add($"$skip={q.Skip.Value}");
 
@@ -291,7 +319,8 @@ public sealed partial class EndpointController
 
             // Set headers without returning body
             Response.Headers["Content-Type"] = contentType;
-            Response.Headers["Content-Length"] = fileInfo.Length.ToString();
+            if (StaticRequestHandler.SupportedOptions(endpoint) != ODataReadOptions.StaticJsonOptions)
+                Response.Headers["Content-Length"] = fileInfo.Length.ToString();
             Response.Headers["Last-Modified"] = fileInfo.LastWriteTimeUtc.ToString("R");
 
             Log.Debug("HEAD response for static content: {Endpoint} ({ContentType})", endpointName, contentType);

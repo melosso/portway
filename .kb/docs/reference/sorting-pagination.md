@@ -30,6 +30,8 @@ Ascending is the default; fields are applied in the order given, before paging. 
 GET /api/prod/Orders?$top=25&$skip=25&$orderby=OrderDate desc
 ```
 
+Negative values and repeated options return `400`. `$top=0` returns no rows and no `nextLink`. The same rules apply to SQL endpoints, filtered static endpoints and file lists ([File endpoints](/guide/endpoints-file#list-files)).
+
 Paging requires an `$orderby` that is stable; add a unique column as the last sort key:
 
 ```http

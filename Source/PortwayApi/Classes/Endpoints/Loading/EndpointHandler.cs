@@ -24,7 +24,21 @@ public static partial class EndpointHandler
         ParseSqlEndpointDefinition,
         d => !string.IsNullOrWhiteSpace(d.DatabaseObjectName),
         "DatabaseObjectName is required",
-        (key, d) => Log.Debug($"SQL Endpoint: {key}; Object: {d.DatabaseSchema}.{d.DatabaseObjectName}; Namespace: {d.EffectiveNamespace ?? "None"}"));
+        (key, d) =>
+        {
+            Log.Debug($"SQL Endpoint: {key}; Object: {d.DatabaseSchema}.{d.DatabaseObjectName}; Namespace: {d.EffectiveNamespace ?? "None"}");
+            if (AllowedColumnsWarning(d) is { } warning)
+                Log.Warning("SQL endpoint {Endpoint}: {Warning}", key, warning);
+        });
+
+    /// <summary>
+    /// Returns a warning for a readable SQL endpoint with empty AllowedColumns
+    /// </summary>
+    internal static string? AllowedColumnsWarning(EndpointDefinition definition) =>
+        definition.Type == EndpointType.SQL && definition.AllowedColumns.Count == 0
+        && definition.Methods.Contains("GET", StringComparer.OrdinalIgnoreCase)
+            ? $"AllowedColumns is empty. GET returns every column of {definition.DatabaseSchema}.{definition.DatabaseObjectName}. Add the exposed columns to AllowedColumns."
+            : null;
 
     private static readonly EndpointLoaderSpec StaticLoaderSpec = new(
         "Static", "static", "static ", "entity.json", NamespaceAware: true,
@@ -112,6 +126,8 @@ public static partial class EndpointHandler
                 if (rule.Warning is not null)
                     warnings.Add($"Verification.{id}: {rule.Warning}");
             }
+            if (definition is not null && AllowedColumnsWarning(definition) is { } columnsWarning)
+                warnings.Add(columnsWarning);
             if (definition is { UsesTableWrites: true } && SqlTableWriteBuilder.ValidateConfig(definition) is { } tableWriteError)
                 warnings.Add($"WriteMode: {tableWriteError}. The endpoint refuses writes");
             return (errors, warnings);

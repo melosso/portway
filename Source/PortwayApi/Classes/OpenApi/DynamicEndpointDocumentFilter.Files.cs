@@ -445,6 +445,24 @@ public sealed partial class DynamicEndpointDocumentFilter
             Description = "Filter files by prefix"
         });
 
+        operation.Parameters.Add(new OpenApiParameter
+        {
+            Name = "$top",
+            In = ParameterLocation.Query,
+            Required = false,
+            Schema = new OpenApiSchema { Type = JsonSchemaType.Integer, Minimum = "0" },
+            Description = "Maximum number of files, sorted by name. Default: all files"
+        });
+
+        operation.Parameters.Add(new OpenApiParameter
+        {
+            Name = "$skip",
+            In = ParameterLocation.Query,
+            Required = false,
+            Schema = new OpenApiSchema { Type = JsonSchemaType.Integer, Minimum = "0", Default = JsonValue.Create(0) },
+            Description = "Number of files to skip"
+        });
+
         // Success response
         operation.Responses = new OpenApiResponses
         {

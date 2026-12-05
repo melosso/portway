@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.AspNetCore.Mvc;
 using System.Data;
 using PortwayApi.Classes;
@@ -301,6 +302,24 @@ public sealed partial class EndpointController
         => await ListFilesCore(env, null, endpointName + EndpointVersion.Suffix(version), prefix);
 
     /// <summary>
+    /// Reads an optional integer query option; error is set when the value is not an integer
+    /// </summary>
+    private bool TryReadPagingValue(string name, out int? value, [NotNullWhen(false)] out IActionResult? error)
+    {
+        value = null;
+        error = null;
+        if (Request.Query[name].FirstOrDefault() is not { } text)
+            return true;
+        if (int.TryParse(text, out var parsed))
+        {
+            value = parsed;
+            return true;
+        }
+        error = PortwayResults.BadRequest($"{name}: The value '{text}' is not valid.");
+        return false;
+    }
+
+    /// <summary>
     /// Lists files for a (possibly namespaced) file endpoint
     /// </summary>
     private async Task<IActionResult> ListFilesCore(string env, string? namespaceName, string endpointName, string? prefix)
@@ -324,11 +343,21 @@ public sealed partial class EndpointController
                 return errorResponse!;
             }
 
-            var files = await _fileHandlerService.ListFilesAsync(env, ResolveFileFolders(endpoint!, env, tenants).Scope, prefix);
+            if (!TryReadPagingValue("$top", out var top, out var pagingError) || !TryReadPagingValue("$skip", out var skip, out pagingError))
+                return pagingError;
+            var paging = new ODataReadOptions(null, null, null, null, false, top ?? 0, skip ?? 0);
+            if (paging.Refusal(QueryOptionNames(), ODataReadOptions.PagingOptions) is { } refusedOption)
+                return PortwayResults.BadRequest(refusedOption);
+
+            var files = (await _fileHandlerService.ListFilesAsync(env, ResolveFileFolders(endpoint!, env, tenants).Scope, prefix))
+                .OrderBy(f => f.FileName, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(f => f.FileId, StringComparer.Ordinal)
+                .ToList();
+            var page = files.Skip(paging.Skip).Take(top ?? int.MaxValue).ToList();
 
             // Add download URLs; preserve namespace so the links round-trip
             var endpointPath = !string.IsNullOrEmpty(namespaceName) ? $"{namespaceName}/{endpointName}" : endpointName;
-            var filesWithUrls = files.Select(f => new
+            var filesWithUrls = page.Select(f => new
             {
                 fileId = f.FileId,
                 fileName = f.FileName,
@@ -339,10 +368,14 @@ public sealed partial class EndpointController
                 isInMemoryOnly = f.IsInMemoryOnly
             }).ToList();
 
-            // Set pagination headers for consistency with other endpoints
-            HttpResponseHeaderHelper.SetPaginationHeaders(HttpContext, filesWithUrls.Count, filesWithUrls.Count, false);
+            var hasMore = paging.Skip + page.Count < files.Count;
+            var nextLink = hasMore ? paging.NextLink($"/api/{env}/{EndpointVersion.FileRoutePath(endpointPath)}/list", paging.Top) : null;
+            if (nextLink is not null && !string.IsNullOrEmpty(prefix))
+                nextLink += $"&prefix={Uri.EscapeDataString(prefix)}";
 
-            return PortwayResults.Collection(filesWithUrls);
+            HttpResponseHeaderHelper.SetPaginationHeaders(HttpContext, files.Count, filesWithUrls.Count, hasMore);
+
+            return PortwayResults.Collection(filesWithUrls, nextLink);
         }
         catch (ArgumentException ex)
         {

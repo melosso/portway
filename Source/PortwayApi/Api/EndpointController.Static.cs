@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using PortwayApi.Classes;
+using PortwayApi.Helpers;
+using PortwayApi.Services;
 
 namespace PortwayApi.Api;
 
@@ -11,11 +13,8 @@ public sealed partial class EndpointController
     private async Task<IActionResult> HandleStaticGetRequest(
         string env,
         string endpointName,
-        string? select,
-        string? filter,
-        string? orderby,
-        int top,
-        int skip)
+        ODataReadOptions options,
+        IReadOnlyList<string> optionNames)
     {
         try
         {
@@ -24,7 +23,10 @@ public sealed partial class EndpointController
                 return resolveError;
             }
 
-            return await _staticRequestHandler.HandleAsync(HttpContext, endpoint, env, endpointName, select, filter, orderby, top, skip);
+            if (options.Refusal(optionNames, StaticRequestHandler.SupportedOptions(endpoint)) is { } refusedOption)
+                return PortwayResults.BadRequest(refusedOption);
+
+            return await _staticRequestHandler.HandleAsync(HttpContext, endpoint, env, endpointName, options, optionNames.Count > 0);
         }
         catch (Exception ex)
         {
