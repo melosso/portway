@@ -2282,4 +2282,41 @@ public class WebUiSecurityTests : IDisposable
         Assert.Equal("environment-settings", entry.GetProperty("target_type").GetString());
         Assert.Equal("admin", entry.GetProperty("actor").GetString());
     }
+
+    [Theory]
+    [InlineData(true, "denied")]
+    [InlineData(false, "failed")]
+    public async Task OidcCallback_RequiresStateCookieFromStartingBrowser(bool sendCookie, string reason)
+    {
+        await SeedProviderAsync(_factory);
+        var document = new Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfiguration { AuthorizationEndpoint = "https://sso.invalid/authorize" };
+        var state = PortwayApi.Auth.OidcFlow.Begin(document, new PortwayApi.Auth.OidcProvider { Id = 1, Slug = "acme", ClientId = "portway" },
+            "http://localhost/_/api/auth/oidc/acme/callback").State;
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/_/api/auth/oidc/acme/callback?error=access_denied&state={state}");
+        if (sendCookie)
+            request.Headers.Add("Cookie", $"{SessionKeyProvider.OidcStateCookieName}={state}");
+
+        var response = await CreateClient().SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.EndsWith($"/_/login?sso={reason}", response.Headers.Location!.ToString());
+    }
+
+    [Fact]
+    public void OidcLink_RequiresSessionOfLinkedAccount()
+    {
+        var account = new PortwayApi.Auth.AdminUser { Id = 7, Username = "linker", PasswordHash = "pbkdf2$1$a$b" };
+        Microsoft.AspNetCore.Http.DefaultHttpContext HttpContextWithSession(int? userId)
+        {
+            var context = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+            if (userId is { } id)
+                context.Request.Headers.Cookie = $"{SessionKeyProvider.SessionCookieName}={WebUiAuthHelper.IssueSessionCookie(id, account.PasswordHash, TimeSpan.FromHours(1))}";
+            return context;
+        }
+
+        Assert.True(PortwayApi.Endpoints.WebUiEndpointExtensions.IsSignedInAs(HttpContextWithSession(7), account));
+        Assert.False(PortwayApi.Endpoints.WebUiEndpointExtensions.IsSignedInAs(HttpContextWithSession(8), account));
+        Assert.False(PortwayApi.Endpoints.WebUiEndpointExtensions.IsSignedInAs(HttpContextWithSession(null), account));
+    }
 }

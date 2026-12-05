@@ -1,5 +1,7 @@
 namespace PortwayApi.Endpoints;
 
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Builder;
@@ -40,6 +42,7 @@ public static partial class WebUiEndpointExtensions
             try
             {
                 var start = await OidcFlow.BeginAsync(provider, RedirectUri(ctx, provider.Slug), ctx.RequestAborted);
+                SetStateCookie(ctx, start.State, secureCookies);
                 return Results.Redirect(start.AuthorizeUrl);
             }
             catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or IOException)
@@ -79,6 +82,7 @@ public static partial class WebUiEndpointExtensions
             try
             {
                 var start = await OidcFlow.BeginAsync(provider, RedirectUri(ctx, provider.Slug), ctx.RequestAborted, linkTo: me);
+                SetStateCookie(ctx, start.State, secureCookies);
                 return Results.Json(new { authorize_url = start.AuthorizeUrl });
             }
             catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or IOException)
@@ -116,7 +120,9 @@ public static partial class WebUiEndpointExtensions
         {
             // The state is spent here whatever happens next, so a code cannot be presented twice
             var flow = OidcFlow.Claim(state);
-            if (flow is null) return Results.Redirect(Back(ctx, OidcFlow.Failed));
+            var startedHere = StartedInThisBrowser(ctx, state);
+            ctx.Response.Cookies.Delete(SessionKeyProvider.OidcStateCookieName, new CookieOptions { Path = StateCookiePath(ctx) });
+            if (flow is null || !startedHere) return Results.Redirect(Back(ctx, OidcFlow.Failed));
 
             if (!string.IsNullOrEmpty(error) || string.IsNullOrEmpty(code))
                 return Results.Redirect(Back(ctx, OidcFlow.Denied));
@@ -348,7 +354,7 @@ public static partial class WebUiEndpointExtensions
         AuthDbContext db, HttpContext ctx, OidcProvider provider, OidcFlow.PendingFlow flow, OidcIdentity identity)
     {
         var account = await db.AdminUsers.FirstOrDefaultAsync(u => u.Id == flow.LinkTo);
-        if (account is null || !account.IsActive)
+        if (account is null || !account.IsActive || !IsSignedInAs(ctx, account))
             return Results.Redirect(BackToUsers(ctx, OidcFlow.NotLinked));
 
         // The same identity must not open two accounts
@@ -368,6 +374,30 @@ public static partial class WebUiEndpointExtensions
         Log.Information("Console account {Username} linked to {Provider}", account.Username, provider.Name);
         return Results.Redirect(BackToUsers(ctx, OidcFlow.Linked));
     }
+
+    private static string StateCookiePath(HttpContext ctx) => $"{ctx.Request.PathBase}{OidcBase}";
+
+    private static void SetStateCookie(HttpContext ctx, string state, bool secureCookies) =>
+        ctx.Response.Cookies.Append(SessionKeyProvider.OidcStateCookieName, state, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = secureCookies,
+            SameSite = SameSiteMode.Lax,
+            Path = StateCookiePath(ctx),
+            MaxAge = OidcFlow.FlowLifetime
+        });
+
+    internal static bool StartedInThisBrowser(HttpContext ctx, string? state) =>
+        !string.IsNullOrEmpty(state)
+        && ctx.Request.Cookies.TryGetValue(SessionKeyProvider.OidcStateCookieName, out var cookie)
+        && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(cookie ?? ""), Encoding.UTF8.GetBytes(state));
+
+    // the callback route is exempt from the console session check
+    internal static bool IsSignedInAs(HttpContext ctx, AdminUser account) =>
+        ctx.Request.Cookies.TryGetValue(CookieName, out var cookie)
+        && WebUiAuthHelper.ResolveSession(cookie) is { } session
+        && session.UserId == account.Id
+        && session.Stamp == WebUiAuthHelper.SessionStamp(account.PasswordHash);
 
     private static string BackToUsers(HttpContext ctx, string reason) =>
         $"{ctx.Request.PathBase}/_/users?link={reason}";
