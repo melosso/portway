@@ -31,6 +31,11 @@ public static class SessionKeyProvider
     public static string SessionCookieName => $"portway_auth_{CookieSuffix(Key)}";
 
     /// <summary>
+    /// OIDC state cookie name, unique per signing key; ties a sign-in or link callback to the browser that started it
+    /// </summary>
+    public static string OidcStateCookieName => $"portway_oidc_{CookieSuffix(Key)}";
+
+    /// <summary>
     /// Console CSRF cookie name, unique per signing key
     /// </summary>
     public static string CsrfCookieName => $"portway_csrf_{CookieSuffix(Key)}";

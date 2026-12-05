@@ -531,11 +531,15 @@ public sealed partial class SqlRequestHandler
         return PortwayResults.Conflict("Record already exists");
     }
 
-    private void AddPayloadParameters(DynamicParameters parameters, JsonElement data, string connectionString)
+    // payload fields never replace server-set parameters such as @Method or a tenant column
+    internal static void AddPayloadParameters(DynamicParameters parameters, JsonElement data, ISqlProvider provider)
     {
-        var provider = _providerFactory.GetProvider(connectionString);
+        var serverSet = parameters.ParameterNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var property in data.EnumerateObject())
         {
+            if (serverSet.Contains(property.Name))
+                continue;
+
             var value = GetParameterValue(property.Value);
             parameters.Add($"@{property.Name}", value is string text ? provider.ProcedureValue(text) : value);
         }
@@ -629,10 +633,10 @@ public sealed partial class SqlRequestHandler
             }
 
             // Extract and add parameters
-            AddPayloadParameters(dynamicParams, data, connectionString);
-
             foreach (var tenant in tenantPredicates)
                 dynamicParams.Add($"@{tenant.Column}", tenant.Value);
+
+            AddPayloadParameters(dynamicParams, data, _providerFactory.GetProvider(connectionString));
 
             // Execute stored procedure
             writeAttempted = true;
@@ -772,10 +776,10 @@ public sealed partial class SqlRequestHandler
             }
 
             // Step 7: Extract and add data parameters from the request
-            AddPayloadParameters(dynamicParams, data, connectionString);
-
             foreach (var tenant in tenantPredicates)
                 dynamicParams.Add($"@{tenant.Column}", tenant.Value);
+
+            AddPayloadParameters(dynamicParams, data, _providerFactory.GetProvider(connectionString));
 
             // Step 8: Execute stored procedure
             writeAttempted = true;
@@ -912,10 +916,10 @@ public sealed partial class SqlRequestHandler
             }
 
             // Step 7: Extract and add data parameters from the request. Only the fields provided in the request will be updated
-            AddPayloadParameters(dynamicParams, data, connectionString);
-
             foreach (var tenant in tenantPredicates)
                 dynamicParams.Add($"@{tenant.Column}", tenant.Value);
+
+            AddPayloadParameters(dynamicParams, data, _providerFactory.GetProvider(connectionString));
 
             // Step 8: Execute stored procedure
             writeAttempted = true;

@@ -729,7 +729,7 @@ function buildAuthSection(auth, prefix = 'edit') {
 function buildAuthMethodCard(m) {
   m = m || { type: 'ApiKey', name: '', value: '', in: 'Header' };
   
-  const typeOptions = ['ApiKey', 'Basic', 'Bearer', 'JWT', 'HMAC'].map(t => 
+  const typeOptions = ['ApiKey', 'Basic', 'Bearer', 'JWT', 'HMACv2', 'HMAC'].map(t => 
     `<option value="${t}" ${m.type === t ? 'selected' : ''}>${t}</option>`
   ).join('');
 
@@ -809,7 +809,7 @@ function buildAuthFieldsForType(m) {
     `;
   }
   
-  if (m.type === 'HMAC') {
+  if (m.type === 'HMAC' || m.type === 'HMACv2') {
     return `
       <div class="field">
         <label class="field-label">Header Name</label>
@@ -822,6 +822,9 @@ function buildAuthFieldsForType(m) {
           ${toggleBtn}
         </div>
       </div>
+      <p style="grid-column:1/-1;margin:0;font-size:0.8rem;color:hsl(var(--muted-foreground));">${m.type === 'HMACv2'
+        ? 'Clients sign the method, path, query, timestamp and body. Each signature works once, within 5 minutes.'
+        : 'Deprecated. Signatures skip the query string and can be reused for 5 minutes. Switch to HMACv2.'}</p>
     `;
   }
   
@@ -887,7 +890,7 @@ function collectAuthData(prefix = 'edit') {
           m.clientId = item.querySelector('.auth-f-clientid')?.value;
           m.clientSecret = item.querySelector('.auth-f-clientsecret')?.value;
           m.introspectionEndpoint = item.querySelector('.auth-f-introspection')?.value;
-        } else if (type === 'HMAC') {
+        } else if (type === 'HMAC' || type === 'HMACv2') {
           m.name = item.querySelector('.auth-f-name')?.value;
           m.secret = item.querySelector('.auth-f-secret')?.value;
         } else {

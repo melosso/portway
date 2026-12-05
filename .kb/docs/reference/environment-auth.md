@@ -5,7 +5,7 @@ description: "Per-environment authentication methods that augment or replace the
 
 # Environment Authentication
 
-An environment's `settings.json` can define ApiKey, Basic, Bearer, JWT and HMAC authentication. The methods apply alongside Portway tokens, or replace them with `OverrideGlobalToken`. A request is authorized when it satisfies any defined method. Plaintext `Value` and `Secret` fields are encrypted (`PWENC:`) at the next start.
+An environment's `settings.json` can define ApiKey, Basic, Bearer, JWT, HMACv2 and HMAC authentication. The methods apply alongside Portway tokens, or replace them with `OverrideGlobalToken`. A request is authorized when it satisfies any defined method. Plaintext `Value` and `Secret` fields are encrypted (`PWENC:`) at the next start.
 
 ## Configuration
 
@@ -82,19 +82,25 @@ JWT validation of signature, issuer and audience.
 | `PublicKey`| RSA public key in PEM format for asymmetric algorithms such as RS256 |
 | `Algorithm`| Expected signature algorithm, e.g. `HS256` |
 
-### HMAC
+### HMACv2
 
 Request signature with a shared secret.
 
 | Property | Description |
 |----------|-------------|
-| `Type`| `HMAC` |
+| `Type`| `HMACv2` |
 | `Name` | Signature header (default `X-Signature`) |
 | `Secret`| Shared secret (encrypted at rest) |
 
-:::info HMAC Implementation
-Requests send `X-Signature` and `X-Timestamp`. Signature: `HMACSHA256(Secret, Method + Path + Timestamp + Body)`.
+:::info HMACv2 Implementation
+Requests send `X-Signature` and `X-Timestamp` (Unix seconds). Signature: lowercase hex of `HMACSHA256(Secret, Method + "\n" + Path + Query + "\n" + Timestamp + "\n" + Body)`. `Query` is the raw query string including the leading `?`, or empty. Portway accepts each signature once within 5 minutes of `X-Timestamp`: a retry needs a new timestamp and signature.
 :::
+
+The replay check is per instance. Behind a load balancer, a signature is accepted once per instance.
+
+### HMAC (deprecated)
+
+`Type: HMAC` signs `Method + Path + Timestamp + Body`. The signature excludes the query string and accepts replays for 5 minutes. Portway logs a warning at startup for each environment that uses `HMAC`. Use `HMACv2`.
 
 ## Global token fallback
 

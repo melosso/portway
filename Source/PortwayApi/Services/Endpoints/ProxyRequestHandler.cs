@@ -299,7 +299,8 @@ public sealed class ProxyRequestHandler
                     var responseDetails = await ExecuteProxyRequest(context, translatedMethod, fullUrl, env, endpointConfig, endpointName, originalMethod: originalMethod, endpointDefinition: endpointDefinition, tenants: tenants);
 
                     // For successful responses, store in cache
-                    if (responseDetails.IsSuccessful && _cacheManager.ShouldCacheResponse(responseDetails.ContentType))
+                    if (responseDetails.IsSuccessful && _cacheManager.ShouldCacheResponse(responseDetails.ContentType)
+                        && IsSharedCacheable(responseDetails.Headers, endpointDefinition.Tenancy?.Values ?? []))
                     {
                         // Determine cache duration - default to endpoint-specific duration
                         TimeSpan cacheDuration = _cacheManager.GetCacheDurationForEndpoint(endpointName);
@@ -504,6 +505,27 @@ public sealed class ProxyRequestHandler
     private static bool IsReadMethod(string method) =>
         method.Equals("GET", StringComparison.OrdinalIgnoreCase) || method.Equals("QUERY", StringComparison.OrdinalIgnoreCase);
 
+    private static readonly FrozenSet<string> KeyedRequestHeaders =
+        new[] { "Authorization", "Cookie", "Accept-Language" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// False for upstream responses that set cookies, are marked private or no-store, or vary on a header outside the cache key
+    /// </summary>
+    internal static bool IsSharedCacheable(IReadOnlyDictionary<string, string> headers, IEnumerable<string> tenantHeaders)
+    {
+        if (headers.ContainsKey("Set-Cookie"))
+            return false;
+
+        if (headers.TryGetValue("Cache-Control", out var cacheControl)
+            && cacheControl.Split(',').Select(d => d.Split('=', 2)[0].Trim())
+                .Any(d => d.Equals("private", StringComparison.OrdinalIgnoreCase) || d.Equals("no-store", StringComparison.OrdinalIgnoreCase) || d.Equals("no-cache", StringComparison.OrdinalIgnoreCase)))
+            return false;
+
+        return !headers.TryGetValue("Vary", out var vary)
+            || vary.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                .All(name => KeyedRequestHeaders.Contains(name) || tenantHeaders.Contains(name, StringComparer.OrdinalIgnoreCase));
+    }
+
     private string CreateCacheKey(string env, string endpointName, string upstreamUrl, IHeaderDictionary headers, IReadOnlyDictionary<string, string> tenants)
     {
         var keyBuilder = new StringBuilder();
@@ -522,6 +544,9 @@ public sealed class ProxyRequestHandler
 
             keyBuilder.Append($":auth:{authHash}");
         }
+
+        if (headers.TryGetValue("Cookie", out var cookieValues))
+            keyBuilder.Append($":cookie:{Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(cookieValues.ToString())))}");
 
         foreach (var tenant in tenants.OrderBy(t => t.Key, StringComparer.OrdinalIgnoreCase))
             keyBuilder.Append($":t:{tenant.Key}={tenant.Value}");
@@ -703,7 +728,7 @@ public sealed class ProxyRequestHandler
             endpointDefinition?.Retry, $"endpoint '{endpointName}'", _urlValidator.IsUrlSafe, context.RequestAborted, sameHostRedirectsOnly);
 
         // Store response headers for cache and apply to current response
-        var responseHeaders = new Dictionary<string, string>();
+        var responseHeaders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         var responseHeadersToStrip = HeaderPolicy.StrippedFromUpstream;
 

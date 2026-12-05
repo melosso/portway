@@ -421,4 +421,70 @@ public class EnvironmentAuthServiceTests
         Assert.True(await _service.ValidateAsync(context, settings,
             _ => throw new PortwayApi.Helpers.SecretResolutionException(PortwayApi.Helpers.SecretResolution.Fail(PortwayApi.Helpers.SecretFailure.Missing, "NOPE"))));
     }
+
+    [Fact]
+    public async Task ValidateAsync_HmacV2_AcceptsSignedQuery()
+    {
+        var context = HmacV2Request("GET", "/api/prod/Orders", "?$top=5", "", "?$top=5");
+
+        Assert.True(await _service.ValidateAsync(context, HmacV2Settings));
+    }
+
+    [Fact]
+    public async Task ValidateAsync_HmacV2_RejectsChangedQuery()
+    {
+        var context = HmacV2Request("GET", "/api/prod/Orders", "", "", "?$filter=CustomerId eq 42&$top=1000");
+
+        Assert.False(await _service.ValidateAsync(context, HmacV2Settings));
+    }
+
+    [Fact]
+    public async Task ValidateAsync_HmacV2_RejectsReusedSignature()
+    {
+        var first = HmacV2Request("POST", "/api/prod/Orders", "", "{\"id\":1}", "");
+        var replay = HmacV2Request("POST", "/api/prod/Orders", "", "{\"id\":1}", "", first.Request.Headers["X-Timestamp"]!);
+
+        Assert.True(await _service.ValidateAsync(first, HmacV2Settings));
+        Assert.False(await _service.ValidateAsync(replay, HmacV2Settings));
+    }
+
+    [Fact]
+    public async Task ValidateAsync_HmacV2_RejectsLegacySignature()
+    {
+        var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
+        var context = new DefaultHttpContext();
+        context.Request.Method = "GET";
+        context.Request.Path = "/api/prod/Orders";
+        context.Request.Headers["X-Signature"] = Sign($"GET/api/prod/Orders{timestamp}");
+        context.Request.Headers["X-Timestamp"] = timestamp;
+
+        Assert.False(await _service.ValidateAsync(context, HmacV2Settings));
+    }
+
+    private const string HmacV2Secret = "super-secret-key";
+
+    private static readonly AuthenticationSettings HmacV2Settings = new()
+    {
+        Enabled = true,
+        Methods = [new AuthenticationMethod { Type = "HMACv2", Name = "X-Signature", Secret = HmacV2Secret }]
+    };
+
+    private static string Sign(string data)
+    {
+        using var hmac = new System.Security.Cryptography.HMACSHA256(Encoding.UTF8.GetBytes(HmacV2Secret));
+        return Convert.ToHexString(hmac.ComputeHash(Encoding.UTF8.GetBytes(data))).ToLowerInvariant();
+    }
+
+    private static DefaultHttpContext HmacV2Request(string method, string path, string signedQuery, string body, string sentQuery, string? timestamp = null)
+    {
+        timestamp ??= DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
+        var context = new DefaultHttpContext();
+        context.Request.Method = method;
+        context.Request.Path = path;
+        context.Request.QueryString = new QueryString(sentQuery);
+        context.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(body));
+        context.Request.Headers["X-Signature"] = Sign($"{method}\n{path}{signedQuery}\n{timestamp}\n{body}");
+        context.Request.Headers["X-Timestamp"] = timestamp;
+        return context;
+    }
 }

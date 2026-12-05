@@ -15,6 +15,10 @@ Composite endpoints have no rollback. Steps completed before a failure remain co
 Each step references an existing proxy endpoint by name. A step cannot target an endpoint whose `entity.json` contains a `Tenancy` block, the property that maps [tenant headers](/guide/tenant-headers) to columns, parameters or upstream headers. Such a step returns `403`.
 :::
 
+:::warning
+A token with access to `composite/{name}` runs every step of that composite. Portway does not check the token's scope for the step endpoints.
+:::
+
 ## Configuration
 
 A composite endpoint is a proxy endpoint with `Type: Composite`:

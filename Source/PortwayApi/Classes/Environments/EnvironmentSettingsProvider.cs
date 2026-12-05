@@ -83,7 +83,7 @@ public sealed class EnvironmentSettingsProvider : IEnvironmentSettingsProvider
 
             // Encrypt all environments on startup 
             AutoEncryptAllEnvironmentsOnStartup();
-            WarnOnUnscopedAuthentication();
+            WarnOnAuthenticationRisks();
         }
         catch (Exception ex)
         {
@@ -170,7 +170,10 @@ public sealed class EnvironmentSettingsProvider : IEnvironmentSettingsProvider
     internal static bool HasUnscopedMethods(AuthenticationSettings? settings) =>
         settings is { Enabled: true, Methods: { } methods } && methods.Any(m => m.AllowedEndpoints is null);
 
-    private void WarnOnUnscopedAuthentication()
+    internal static bool HasLegacyHmac(AuthenticationSettings? settings) =>
+        settings is { Enabled: true, Methods: { } methods } && methods.Any(m => m.Type.Equals("hmac", StringComparison.OrdinalIgnoreCase));
+
+    private void WarnOnAuthenticationRisks()
     {
         if (!Directory.Exists(_basePath))
             return;
@@ -179,9 +182,12 @@ public sealed class EnvironmentSettingsProvider : IEnvironmentSettingsProvider
         {
             try
             {
-                if (HasUnscopedMethods(JsonSerializer.Deserialize<EnvironmentConfig>(File.ReadAllText(settingsPath))?.Authentication))
-                    Log.Warning("Environment {Environment} has an authentication method without AllowedEndpoints; it grants every endpoint in the environment",
-                        new DirectoryInfo(Path.GetDirectoryName(settingsPath)!).Name);
+                var authentication = JsonSerializer.Deserialize<EnvironmentConfig>(File.ReadAllText(settingsPath))?.Authentication;
+                var environment = new DirectoryInfo(Path.GetDirectoryName(settingsPath)!).Name;
+                if (HasUnscopedMethods(authentication))
+                    Log.Warning("Environment {Environment} has an authentication method without AllowedEndpoints; it grants every endpoint in the environment", environment);
+                if (HasLegacyHmac(authentication))
+                    Log.Warning("Environment {Environment} uses deprecated authentication type HMAC. HMAC signatures exclude the query string and accept replays for 5 minutes. Use HMACv2", environment);
             }
             catch (JsonException ex)
             {
