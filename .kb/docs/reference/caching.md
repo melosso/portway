@@ -87,7 +87,7 @@ GET and QUERY responses from SQL and proxy endpoints with a `2xx` status and a c
 
 ### Cache keys
 
-Proxy keys combine the URL and query string, environment, endpoint name, a hash of the `Authorization` header, the selected tenant values and `Accept-Language`. SQL keys combine the environment, endpoint name and the generated SQL with its parameters, which include tenant predicates.
+Proxy keys combine the URL and query string, environment, endpoint name, hashes of the `Authorization` and `Cookie` headers, the selected tenant values and `Accept-Language`. Portway does not cache a proxy response that has `Set-Cookie`, `Cache-Control: private`, `no-store` or `no-cache`, or a `Vary` header naming a request header outside the key. SQL keys combine the environment, endpoint name and the generated SQL with its parameters, which include tenant predicates.
 
 ### Cache invalidation
 

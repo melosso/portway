@@ -192,6 +192,54 @@ public class ProxyProtocolCompatibilityTests : ApiTestBase, IDisposable
         Assert.Equal("nocodb-secret-token", _upstream.Headers["xc-token"]);
     }
 
+    // Shared proxy cache
+
+    private async Task<int> UpstreamCallsForTwoGets(string query, string firstCookie = "session=a", string secondCookie = "session=a")
+    {
+        foreach (var cookie in new[] { firstCookie, secondCookie })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, ApiPath + query);
+            request.Headers.Add("Cookie", cookie);
+            var response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+
+        return _upstream.Requests.Count(r => r.EndsWith(query, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ProxyCache_ReusesIdenticalRequest()
+    {
+        Assert.Equal(1, await UpstreamCallsForTwoGets($"?cache={Guid.NewGuid():N}"));
+    }
+
+    [Fact]
+    public async Task ProxyCache_SeparatesCallersByCookie()
+    {
+        Assert.Equal(2, await UpstreamCallsForTwoGets($"?cache={Guid.NewGuid():N}", "session=a", "session=b"));
+    }
+
+    [Theory]
+    [InlineData("Set-Cookie", "session=upstream; HttpOnly")]
+    [InlineData("Cache-Control", "private, max-age=60")]
+    [InlineData("Cache-Control", "no-store")]
+    [InlineData("Vary", "X-User")]
+    [InlineData("Vary", "*")]
+    public async Task ProxyCache_SkipsPersonalizedResponse(string header, string value)
+    {
+        _upstream.ResponseHeaders[header] = value;
+
+        Assert.Equal(2, await UpstreamCallsForTwoGets($"?cache={Guid.NewGuid():N}"));
+    }
+
+    [Fact]
+    public async Task ProxyCache_StoresResponseVaryingOnKeyedHeader()
+    {
+        _upstream.ResponseHeaders["Vary"] = "Accept-Language, Cookie";
+
+        Assert.Equal(1, await UpstreamCallsForTwoGets($"?cache={Guid.NewGuid():N}"));
+    }
+
     // Authorization collision (basis of the Teable/AFAS auth-swap guidance)
 
     [Fact]
