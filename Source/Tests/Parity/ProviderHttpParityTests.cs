@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Dapper;
 using Moq;
 using PortwayApi.Classes;
 using PortwayApi.Helpers;
@@ -15,7 +16,7 @@ using Xunit;
 /// Record key and write scenarios sent over HTTP to every provider's real database
 /// </summary>
 [Trait("Category", "Parity")]
-public abstract class ProviderHttpParityTests<TFixture> : ApiTestBase, IClassFixture<TFixture>, IDisposable
+public abstract class ProviderHttpParityTests<TFixture> : ApiTestBase, IDisposable
     where TFixture : ParityDatabaseFixture
 {
     private const string Env = "PAR";
@@ -439,10 +440,20 @@ public abstract class ProviderHttpParityTests<TFixture> : ApiTestBase, IClassFix
         Assert.True((await Send(HttpMethod.Post, Url("ProcUnlinked"), $$"""{ "Id": {{id}}, "Name": "Unlinked", "Price": 1 }""")).Status is HttpStatusCode.Created or HttpStatusCode.OK);
         Assert.DoesNotContain("Unlinked", (await Send(HttpMethod.Get, Url("Int", $"?$filter=Id ge {id}"))).Body);
 
-        Assert.True((await Send(HttpMethod.Post, Url("ProcLinked"), $$"""{ "Id": {{id + 1}}, "Name": "Linked", "Price": 1 }""")).Status is HttpStatusCode.Created or HttpStatusCode.OK);
-        var body = (await Send(HttpMethod.Get, Url("Int", $"?$filter=Id ge {id}"))).Body;
-        Assert.Contains("Unlinked", body);
-        Assert.Contains("Linked", body);
+        try
+        {
+            Assert.True((await Send(HttpMethod.Post, Url("ProcLinked"), $$"""{ "Id": {{id + 1}}, "Name": "Linked", "Price": 1 }""")).Status is HttpStatusCode.Created or HttpStatusCode.OK);
+            var body = (await Send(HttpMethod.Get, Url("Int", $"?$filter=Id ge {id}"))).Body;
+            Assert.Contains("Unlinked", body);
+            Assert.Contains("Linked", body);
+        }
+        finally
+        {
+            await using var connection = _fixture.Provider.CreateConnection(_fixture.ConnectionString);
+            await connection.OpenAsync();
+            foreach (var created in new[] { id, id + 1 })
+                await connection.ExecuteAsync(_fixture.DeleteProductByIdSql, new { Id = created });
+        }
     }
 
     [DockerFact]

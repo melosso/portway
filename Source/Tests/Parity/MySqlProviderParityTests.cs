@@ -6,6 +6,7 @@ using MySqlConnector;
 using PortwayApi.Services.Providers;
 using Xunit;
 
+[Collection(nameof(MySqlParityFixture))]
 public sealed class MySqlProviderParityTests(MySqlParityFixture fixture)
     : ProviderParityTests<MySqlParityFixture>(fixture)
 {
@@ -49,6 +50,7 @@ public sealed class MySqlProviderParityTests(MySqlParityFixture fixture)
     }
 }
 
+[Collection(nameof(MySqlParityFixture))]
 public sealed class MySqlProviderHttpParityTests(MySqlParityFixture fixture)
     : ProviderHttpParityTests<MySqlParityFixture>(fixture)
 {

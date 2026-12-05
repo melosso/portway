@@ -5,7 +5,9 @@ using Testcontainers.MsSql;
 
 public sealed class MsSqlParityFixture : ParityDatabaseFixture
 {
-    private readonly MsSqlContainer _container = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2025-latest").Build();
+    private MsSqlContainer _container = Create();
+
+    private static MsSqlContainer Create() => new MsSqlBuilder("mcr.microsoft.com/mssql/server:2025-latest").Build();
 
     public override SqlProviderType ProviderType => SqlProviderType.SqlServer;
     public override string QualifiedProductsTable => "dbo.Products";
@@ -25,7 +27,17 @@ public sealed class MsSqlParityFixture : ParityDatabaseFixture
 
     protected override async Task<string> StartContainerAsync()
     {
-        await _container.StartAsync();
+        try
+        {
+            await _container.StartAsync();
+        }
+        catch (DotNet.Testcontainers.Containers.ContainerNotRunningException)
+        {
+            // sqlservr 2025 crashes at startup under host load, a second container starts
+            await _container.DisposeAsync();
+            _container = Create();
+            await _container.StartAsync();
+        }
         return _container.GetConnectionString();
     }
 
