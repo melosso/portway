@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Dapper;
 using Moq;
 using PortwayApi.Classes;
 using PortwayApi.Helpers;
@@ -15,7 +16,7 @@ using Xunit;
 /// Record key and write scenarios sent over HTTP to every provider's real database
 /// </summary>
 [Trait("Category", "Parity")]
-public abstract class ProviderHttpParityTests<TFixture> : ApiTestBase, IClassFixture<TFixture>, IDisposable
+public abstract class ProviderHttpParityTests<TFixture> : ApiTestBase, IDisposable
     where TFixture : ParityDatabaseFixture
 {
     private const string Env = "PAR";
@@ -165,11 +166,11 @@ public abstract class ProviderHttpParityTests<TFixture> : ApiTestBase, IClassFix
     [DockerFact]
     public async Task Webhook_DuplicateDelivery_Returns200AndStoresOnce()
     {
-        async Task<HttpStatusCode> Deliver(string messageId)
+        async Task<HttpStatusCode> Deliver(string messageId, string body = """{"a":1}""")
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/{Env}/{_namespace}/Hooks/dedupe")
             {
-                Content = new StringContent("""{"a":1}""", Encoding.UTF8, "application/json")
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
             };
             request.Headers.Add("X-Hook-Key", HookSecret);
             request.Headers.Add("X-Message-Id", messageId);
@@ -179,6 +180,7 @@ public abstract class ProviderHttpParityTests<TFixture> : ApiTestBase, IClassFix
         var messageId = $"http-{Guid.NewGuid():N}";
         Assert.Equal(HttpStatusCode.Created, await Deliver(messageId));
         Assert.Equal(HttpStatusCode.OK, await Deliver(messageId));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, await Deliver(messageId, """{"a":2}"""));
         Assert.Equal(HttpStatusCode.Created, await Deliver(messageId + "-next"));
     }
 
@@ -439,10 +441,20 @@ public abstract class ProviderHttpParityTests<TFixture> : ApiTestBase, IClassFix
         Assert.True((await Send(HttpMethod.Post, Url("ProcUnlinked"), $$"""{ "Id": {{id}}, "Name": "Unlinked", "Price": 1 }""")).Status is HttpStatusCode.Created or HttpStatusCode.OK);
         Assert.DoesNotContain("Unlinked", (await Send(HttpMethod.Get, Url("Int", $"?$filter=Id ge {id}"))).Body);
 
-        Assert.True((await Send(HttpMethod.Post, Url("ProcLinked"), $$"""{ "Id": {{id + 1}}, "Name": "Linked", "Price": 1 }""")).Status is HttpStatusCode.Created or HttpStatusCode.OK);
-        var body = (await Send(HttpMethod.Get, Url("Int", $"?$filter=Id ge {id}"))).Body;
-        Assert.Contains("Unlinked", body);
-        Assert.Contains("Linked", body);
+        try
+        {
+            Assert.True((await Send(HttpMethod.Post, Url("ProcLinked"), $$"""{ "Id": {{id + 1}}, "Name": "Linked", "Price": 1 }""")).Status is HttpStatusCode.Created or HttpStatusCode.OK);
+            var body = (await Send(HttpMethod.Get, Url("Int", $"?$filter=Id ge {id}"))).Body;
+            Assert.Contains("Unlinked", body);
+            Assert.Contains("Linked", body);
+        }
+        finally
+        {
+            await using var connection = _fixture.Provider.CreateConnection(_fixture.ConnectionString);
+            await connection.OpenAsync();
+            foreach (var created in new[] { id, id + 1 })
+                await connection.ExecuteAsync(_fixture.DeleteProductByIdSql, new { Id = created });
+        }
     }
 
     [DockerFact]

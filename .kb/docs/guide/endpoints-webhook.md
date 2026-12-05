@@ -181,7 +181,7 @@ Rules:
 
 ## Deduplication
 
-`Deduplicate: true` stores a delivery once per webhook id and delivery id. A duplicate returns `200` with `Duplicate delivery ignored.` A missing delivery id, or one longer than 255 characters, returns `400`.
+`Deduplicate: true` stores a delivery once per webhook id and delivery id. A duplicate returns `200` with `Duplicate delivery ignored.` A delivery id stored with a different body returns `422` and the first body is retained. `DedupeKey: BodyHash` compares the body hash and has no `422`. A missing delivery id, or one longer than 255 characters, returns `400`.
 
 The table requires a `DeliveryId` column and a unique index:
 

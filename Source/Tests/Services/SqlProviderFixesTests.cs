@@ -75,7 +75,6 @@ public class ODataColumnAllowlistTests
     [InlineData("contains(Name,'x') and Price gt 1.5")]
     [InlineData("name eq 'It''s' or not (Price le 2)")]
     [InlineData("Price eq null")]
-    [InlineData("ItemName eq 'x'")]
     [InlineData("")]
     public void AllowedFilters_RefuseNothing(string expression)
     {
@@ -97,6 +96,7 @@ public class ODataColumnAllowlistTests
     [InlineData("contains(tolower(Salary),'x')", "Salary")]
     [InlineData("Salary in ('a','b')", "Salary")]
     [InlineData("Category/Salary eq 1", "Category/Salary")]
+    [InlineData("ItemName eq 'x'", "ItemName")]
     public void HiddenFilterColumns_AreRefused(string expression, string refused)
     {
         Assert.Equal([refused], ColumnMappingHelper.FindDisallowedFilterColumns(expression, Aliases));
@@ -122,7 +122,6 @@ public class ODataColumnAllowlistTests
     [Theory]
     [InlineData("Price desc, Name asc")]
     [InlineData("tolower(Name) DESC")]
-    [InlineData("ItemName")]
     [InlineData("")]
     public void AllowedOrderBy_RefusesNothing(string expression)
     {
@@ -134,6 +133,7 @@ public class ODataColumnAllowlistTests
     [InlineData("Name desc, tolower(Salary) asc", "Salary")]
     [InlineData("Desc desc", "Desc")]
     [InlineData("Öffnung", "Öffnung")]
+    [InlineData("ItemName desc", "ItemName")]
     public void HiddenOrderByColumns_AreRefused(string expression, string refused)
     {
         Assert.Equal([refused], ColumnMappingHelper.FindDisallowedOrderByColumns(expression, Aliases));

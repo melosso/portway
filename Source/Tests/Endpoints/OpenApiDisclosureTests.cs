@@ -45,7 +45,7 @@ public class OpenApiDisclosureTests : ApiTestBase
     {
         var column = new ColumnMetadata { ColumnName = "Code", DataType = "nvarchar", MaxLength = 20 };
 
-        var description = SqlMetadataDocumentFilter.BuildColumnDescription(column);
+        var description = DynamicEndpointDocumentFilter.BuildColumnDescription(column);
 
         Assert.Equal("Max Length: 20", description);
     }
@@ -55,7 +55,7 @@ public class OpenApiDisclosureTests : ApiTestBase
     {
         var parameter = new ParameterMetadata { ParameterName = "@Code", DataType = "nvarchar", Position = 3, IsOutput = true };
 
-        var description = SqlMetadataDocumentFilter.BuildParameterDescription(parameter);
+        var description = DynamicEndpointDocumentFilter.BuildParameterDescription(parameter);
 
         Assert.Equal("**Output**", description);
     }
@@ -66,5 +66,5 @@ public class OpenApiDisclosureTests : ApiTestBase
     [InlineData("PATCH")]
     [InlineData("MERGE")]
     public void RequestSchemaDescription_DoesNotNameProcedure(string method) =>
-        Assert.DoesNotContain("procedure", SqlMetadataDocumentFilter.GetSchemaDescription(method), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("procedure", DynamicEndpointDocumentFilter.GetSchemaDescription(method), StringComparison.OrdinalIgnoreCase);
 }

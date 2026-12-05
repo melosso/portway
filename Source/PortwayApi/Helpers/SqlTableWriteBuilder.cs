@@ -105,6 +105,9 @@ public static partial class SqlTableWriteBuilder
     public static TableWriteCommand BuildSelectByKey(ISqlProvider provider, string table, string pkColumn, object pkValue, IReadOnlyList<TenantPredicate>? tenants = null)
         => Compile(provider, Confine(KeyQuery(provider, table, pkColumn, pkValue), tenants));
 
+    public static TableWriteCommand BuildSelectWhere(ISqlProvider provider, string table, string column, IReadOnlyDictionary<string, object> equals) =>
+        Compile(provider, equals.Aggregate(new Query(table).Select(column), (query, condition) => query.Where(condition.Key, condition.Value)));
+
     private static Query KeyQuery(ISqlProvider provider, string table, string pkColumn, object pkValue)
     {
         var isWholeNumber = pkValue is string digits && long.TryParse(digits, System.Globalization.NumberStyles.None, null, out _);

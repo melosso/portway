@@ -13,9 +13,9 @@ using PortwayApi.Helpers;
 using PortwayApi.Interfaces;
 using PortwayApi.Services;
 using PortwayApi.Auth;
-using PortwayApi;
 using System.Net.Http.Headers;
-using System.Text;
+using System.Reflection;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace PortwayApi.Tests.Base;
 
@@ -35,38 +35,27 @@ internal static class TestEncryptionKeySetup
         Environment.SetEnvironmentVariable("PORTWAY_ENCRYPTION_KEY", "test-only-fixed-encryption-key-0123456789-0123456789");
 }
 
-[Collection("Integration")]
-public class ApiTestBase : IDisposable
+/// <summary>
+/// One test host per test class: the first test builds it and xUnit disposes it after the last test of the class
+/// </summary>
+public sealed class ApiHostFixture : IDisposable
 {
-    protected readonly HttpClient _client;
-    protected readonly Mock<IEnvironmentSettingsProvider> _mockEnvironmentSettingsProvider;
-    protected readonly Mock<UrlValidator> _mockUrlValidator;
-    protected readonly Mock<IODataToSqlConverter> _mockODataToSqlConverter;
-    protected readonly Mock<SqlConnectionPoolService> _mockConnectionPoolService;
-    protected readonly Mock<SqlMetadataService> _mockSqlMetadataService;
-    protected readonly Mock<TokenService> _mockTokenService;
-    protected readonly WebApplicationFactory<Program> _factory;
+    public Mock<IEnvironmentSettingsProvider> EnvironmentSettingsProvider { get; } = new();
+    public Mock<UrlValidator> UrlValidator { get; } = new(MockBehavior.Loose, "path");
+    public Mock<IODataToSqlConverter> ODataToSqlConverter { get; } = new();
+    public Mock<TokenService> TokenService { get; } = new((AuthDbContext)null!, (ITokenVerificationCache)null!);
+    public TestEnvironmentSettings EnvironmentSettings { get; } = new();
+    public string AuthDbPath { get; } = Path.Combine(Path.GetTempPath(), $"portway_test_{Guid.NewGuid():N}_auth.db");
+    public string McpDbPath { get; } = Path.Combine(Path.GetTempPath(), $"portway_test_{Guid.NewGuid():N}_mcp.db");
 
-    // Instead of mocking EnvironmentSettings, we'll create a test implementation
-    protected readonly TestEnvironmentSettings _testEnvironmentSettings;
+    public Mock<SqlConnectionPoolService> ConnectionPoolService { get; private set; } = null!;
+    public Mock<SqlMetadataService> SqlMetadataService { get; private set; } = null!;
+    public WebApplicationFactory<Program>? Factory { get; private set; }
 
-    // Unique per-instance SQLite paths so parallel test runs don't race on the same file
-    protected readonly string _authDbPath;
-    private readonly string _mcpDbPath;
-
-    public ApiTestBase() : this(connectTimeoutSeconds: 1)
+    internal void EnsureStarted(int connectTimeoutSeconds, bool mcpEnabled)
     {
-    }
-
-    protected ApiTestBase(int connectTimeoutSeconds, bool mcpEnabled = false)
-    {
-        var id = Guid.NewGuid().ToString("N");
-        _authDbPath = Path.Combine(Path.GetTempPath(), $"portway_test_{id}_auth.db");
-        _mcpDbPath = Path.Combine(Path.GetTempPath(), $"portway_test_{id}_mcp.db");
-
-        _mockEnvironmentSettingsProvider = new Mock<IEnvironmentSettingsProvider>();
-        _mockUrlValidator = new Mock<UrlValidator>(MockBehavior.Loose, "path");
-        _mockODataToSqlConverter = new Mock<IODataToSqlConverter>();
+        if (Factory is not null)
+            return;
 
         // 1s connect timeout; no SQL Server runs under test so the default 15s wait would dominate the suite
         var poolingOptions = new SqlPoolingOptions(5, 100, connectTimeoutSeconds, true, "PortwayAPI");
@@ -75,48 +64,10 @@ public class ApiTestBase : IDisposable
         var providerFactory = new SqlProviderFactory(
             [new MsSqlProvider(), new PostgreSqlProvider(), new MySqlProvider(), new SqliteProvider()]);
 
-        _mockConnectionPoolService = new Mock<SqlConnectionPoolService>(poolingOptions, providerFactory);
-        _mockSqlMetadataService = new Mock<SqlMetadataService>(_mockConnectionPoolService.Object, providerFactory);
-        _mockTokenService = new Mock<TokenService>((AuthDbContext)null!, (ITokenVerificationCache)null!);
+        ConnectionPoolService = new Mock<SqlConnectionPoolService>(poolingOptions, providerFactory);
+        SqlMetadataService = new Mock<SqlMetadataService>(ConnectionPoolService.Object, providerFactory);
 
-        // Setup token service mock
-        _mockTokenService.Setup(s => s.VerifyTokenAsync("test-token"))
-            .ReturnsAsync(true);
-
-        // A non-empty list will skip onboarding/token creation at startup; GenerateTokenAsync is not mockable
-        _mockTokenService.Setup(s => s.GetActiveTokensAsync())
-            .ReturnsAsync(new List<AuthToken> { new() { Username = "test-user", TokenHash = "hash", TokenSalt = "salt" } });
-
-        _mockTokenService.Setup(s => s.GetTokenDetailsByTokenAsync("test-token"))
-            .ReturnsAsync(new AuthToken
-            {
-                Username = "test-user",
-                TokenHash = "hash",
-                TokenSalt = "salt",
-                AllowedEnvironments = "*",
-                AllowedScopes = "*"
-            });
-
-        // Create a test implementation that we can control directly
-        _testEnvironmentSettings = new TestEnvironmentSettings();
-        _testEnvironmentSettings.SetAllowedEnvironments(new List<string> { "500", "700" });
-
-        // WMS maps to the SQLite demo database; other environments keep the unreachable SQL Server string
-        _mockEnvironmentSettingsProvider.Setup(p => p.LoadEnvironmentOrThrowAsync(It.IsAny<string>()))
-            .ReturnsAsync((string env) => (ConnectionStringFor(env), "localhost", new Dictionary<string, string>()));
-
-        _mockEnvironmentSettingsProvider.Setup(p => p.GetEnvironmentConfigAsync(It.IsAny<string>()))
-            .ReturnsAsync((string env) => new EnvironmentConfig
-            {
-                ConnectionString = ConnectionStringFor(env),
-                ServerName = "localhost"
-            });
-
-        // Setup URL Validator
-        _mockUrlValidator.Setup(v => v.IsUrlSafe(It.IsAny<string>())).Returns(true);
-
-        // Configure the test server
-        _factory = new WebApplicationFactory<Program>()
+        Factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
             {
                 builder.ConfigureAppConfiguration(config =>
@@ -134,26 +85,24 @@ public class ApiTestBase : IDisposable
 
                 builder.ConfigureTestServices(services =>
                 {
-                    // Isolate SQLite databases per test instance to prevent file-lock races
+                    // Isolate SQLite databases per test class to prevent file-lock races
                     services.AddDbContext<PortwayApi.Auth.AuthDbContext>(opts =>
-                        opts.UseSqlite($"Data Source={_authDbPath}"),
+                        opts.UseSqlite($"Data Source={AuthDbPath}"),
                         ServiceLifetime.Scoped, ServiceLifetime.Scoped);
                     services.AddDbContextFactory<PortwayApi.Services.Mcp.McpConfigDbContext>(opts =>
-                        opts.UseSqlite($"Data Source={_mcpDbPath}"));
+                        opts.UseSqlite($"Data Source={McpDbPath}"));
 
-                    // Replace services with mocks
-                    services.AddSingleton(_mockEnvironmentSettingsProvider.Object);
-                    services.AddSingleton<EnvironmentSettings>(_testEnvironmentSettings); // Use our test implementation
-                    services.AddSingleton(_mockUrlValidator.Object);
-                    services.AddSingleton(_mockODataToSqlConverter.Object);
-                    services.AddSingleton(_mockConnectionPoolService.Object);
-                    services.AddSingleton(_mockSqlMetadataService.Object);
-                    services.AddSingleton(_mockTokenService.Object);
+                    services.AddSingleton(EnvironmentSettingsProvider.Object);
+                    services.AddSingleton<EnvironmentSettings>(EnvironmentSettings);
+                    services.AddSingleton(UrlValidator.Object);
+                    services.AddSingleton(ODataToSqlConverter.Object);
+                    services.AddSingleton(ConnectionPoolService.Object);
+                    services.AddSingleton(SqlMetadataService.Object);
+                    services.AddSingleton(TokenService.Object);
 
                     // limiter reads the settings singleton bound at startup
                     services.AddSingleton(new PortwayApi.Middleware.RateLimitSettings { Enabled = false });
 
-                    // Configure minimal logging for tests
                     services.AddLogging(logging =>
                     {
                         logging.ClearProviders();
@@ -162,19 +111,105 @@ public class ApiTestBase : IDisposable
                     });
                 });
             });
+    }
+
+    public void Dispose()
+    {
+        Factory?.Dispose();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        if (File.Exists(AuthDbPath)) File.Delete(AuthDbPath);
+        if (File.Exists(McpDbPath)) File.Delete(McpDbPath);
+    }
+}
+
+/// <summary>
+/// Integration test base: shares one host per class and resets its mocks and allowed environments before each test
+/// </summary>
+[Collection("Integration")]
+public class ApiTestBase : IDisposable, IClassFixture<ApiHostFixture>
+{
+    protected readonly HttpClient _client;
+    protected readonly Mock<IEnvironmentSettingsProvider> _mockEnvironmentSettingsProvider;
+    protected readonly Mock<UrlValidator> _mockUrlValidator;
+    protected readonly Mock<IODataToSqlConverter> _mockODataToSqlConverter;
+    protected readonly Mock<SqlConnectionPoolService> _mockConnectionPoolService;
+    protected readonly Mock<SqlMetadataService> _mockSqlMetadataService;
+    protected readonly Mock<TokenService> _mockTokenService;
+    protected readonly WebApplicationFactory<Program> _factory;
+    protected readonly TestEnvironmentSettings _testEnvironmentSettings;
+    protected readonly string _authDbPath;
+
+    public ApiTestBase() : this(connectTimeoutSeconds: 1)
+    {
+    }
+
+    protected ApiTestBase(int connectTimeoutSeconds, bool mcpEnabled = false)
+    {
+        var host = TestContext.Current.GetFixture<ApiHostFixture>().GetAwaiter().GetResult()
+            ?? throw new InvalidOperationException($"{GetType().Name} has no {nameof(ApiHostFixture)}");
+        host.EnsureStarted(connectTimeoutSeconds, mcpEnabled);
+
+        _mockEnvironmentSettingsProvider = host.EnvironmentSettingsProvider;
+        _mockUrlValidator = host.UrlValidator;
+        _mockODataToSqlConverter = host.ODataToSqlConverter;
+        _mockConnectionPoolService = host.ConnectionPoolService;
+        _mockSqlMetadataService = host.SqlMetadataService;
+        _mockTokenService = host.TokenService;
+        _testEnvironmentSettings = host.EnvironmentSettings;
+        _authDbPath = host.AuthDbPath;
+        _factory = host.Factory!;
+
+        _mockEnvironmentSettingsProvider.Reset();
+        _mockUrlValidator.Reset();
+        _mockODataToSqlConverter.Reset();
+        _mockConnectionPoolService.Reset();
+        _mockSqlMetadataService.Reset();
+        _mockTokenService.Reset();
+
+        _mockTokenService.Setup(s => s.VerifyTokenAsync("test-token"))
+            .ReturnsAsync(true);
+
+        // A non-empty list will skip onboarding/token creation at startup; GenerateTokenAsync is not mockable
+        _mockTokenService.Setup(s => s.GetActiveTokensAsync())
+            .ReturnsAsync(new List<AuthToken> { new() { Username = "test-user", TokenHash = "hash", TokenSalt = "salt" } });
+
+        _mockTokenService.Setup(s => s.GetTokenDetailsByTokenAsync("test-token"))
+            .ReturnsAsync(new AuthToken
+            {
+                Username = "test-user",
+                TokenHash = "hash",
+                TokenSalt = "salt",
+                AllowedEnvironments = "*",
+                AllowedScopes = "*"
+            });
+
+        _testEnvironmentSettings.SetAllowedEnvironments(new List<string> { "500", "700" });
+
+        // WMS maps to the SQLite demo database; other environments keep the unreachable SQL Server string
+        _mockEnvironmentSettingsProvider.Setup(p => p.LoadEnvironmentOrThrowAsync(It.IsAny<string>()))
+            .ReturnsAsync((string env) => (ConnectionStringFor(env), "localhost", new Dictionary<string, string>()));
+
+        _mockEnvironmentSettingsProvider.Setup(p => p.GetEnvironmentConfigAsync(It.IsAny<string>()))
+            .ReturnsAsync((string env) => new EnvironmentConfig
+            {
+                ConnectionString = ConnectionStringFor(env),
+                ServerName = "localhost"
+            });
+
+        _mockUrlValidator.Setup(v => v.IsUrlSafe(It.IsAny<string>())).Returns(true);
 
         _client = _factory.CreateClient();
-
-        // Add default authorization header with test token
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "test-token");
+
+        // the shared host keeps cached responses and token checks between tests
+        (_factory.Services.GetService<IMemoryCache>() as MemoryCache)?.Clear();
+        var responseCache = _factory.Services.GetService<PortwayApi.Services.Caching.MemoryCacheProvider>();
+        (typeof(PortwayApi.Services.Caching.MemoryCacheProvider).GetField("_cache", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(responseCache) as MemoryCache)?.Clear();
     }
 
     public void Dispose()
     {
         _client.Dispose();
-        _factory.Dispose();
-        if (File.Exists(_authDbPath)) File.Delete(_authDbPath);
-        if (File.Exists(_mcpDbPath)) File.Delete(_mcpDbPath);
     }
 
     // Helper method to add authorization header

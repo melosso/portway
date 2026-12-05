@@ -265,6 +265,7 @@ public sealed partial class DynamicEndpointDocumentFilter
                         }
                     }
                 };
+                webhookOperation.Responses["422"] = new OpenApiResponseReference(StandardResponses.ResponseIdFor(422));
             }
 
             document.Paths[path].Operations![HttpMethod.Post] = webhookOperation;

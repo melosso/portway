@@ -84,6 +84,27 @@ public sealed class WebhookDeduplicationTests : ApiTestBase, IDisposable
     }
 
     [Fact]
+    public async Task HeaderKey_ReusedDeliveryIdWithOtherBody_Returns422()
+    {
+        Assert.Equal(HttpStatusCode.Created, (await Post("header", """{"a":1}""", "msg-1")).StatusCode);
+
+        var reused = await Post("header", """{"a":2}""", "msg-1");
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, reused.StatusCode);
+        Assert.Contains("different body", await reused.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(["msg-1"], DeliveryIds());
+    }
+
+    [Fact]
+    public async Task OpenApi_DeduplicatedWebhookHas422()
+    {
+        using var doc = JsonDocument.Parse(await _client.GetStringAsync("/docs/openapi.json", TestContext.Current.CancellationToken));
+
+        var post = doc.RootElement.GetProperty("paths").EnumerateObject().First(p => p.Name.Contains("/Dedupe/Hooks/")).Value.GetProperty("post");
+        Assert.True(post.GetProperty("responses").TryGetProperty("422", out _));
+    }
+
+    [Fact]
     public async Task HeaderKey_NewDeliveryId_StoresNewRow()
     {
         await Post("header", """{"a":1}""", "msg-1");

@@ -1,5 +1,7 @@
 namespace PortwayApi.Tests.Parity;
 
+using Xunit;
+
 using System.Net;
 using PortwayApi.Services.Providers;
 using Testcontainers.MariaDb;
@@ -33,9 +35,11 @@ public sealed class MariaDbParityFixture : ParityDatabaseFixture
     protected override IEnumerable<string> SchemaStatements => MySqlParityFixture.Schema;
 }
 
+[Collection(nameof(MariaDbParityFixture))]
 public sealed class MariaDbProviderParityTests(MariaDbParityFixture fixture)
     : ProviderParityTests<MariaDbParityFixture>(fixture);
 
+[Collection(nameof(MariaDbParityFixture))]
 public sealed class MariaDbProviderHttpParityTests(MariaDbParityFixture fixture)
     : ProviderHttpParityTests<MariaDbParityFixture>(fixture)
 {

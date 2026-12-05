@@ -245,4 +245,24 @@ public sealed class SqlODataReadTests : ApiTestBase, IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, status);
         Assert.Contains("Columns not allowed: Secret", raw);
     }
+
+    [Theory]
+    [InlineData("$filter=Name eq 'Germany'")]
+    [InlineData("$orderby=Name desc")]
+    public async Task DatabaseNameBehindAliasIsRefused(string option)
+    {
+        var (status, _, raw) = await Send($"/api/{Env}/OdataRead/Countries?{option}");
+
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+        Assert.Contains("Columns not allowed: Name", raw);
+    }
+
+    [Fact]
+    public async Task AliasFilterAndOrderByAreAccepted()
+    {
+        var (status, body, _) = await Send($"/api/{Env}/OdataRead/Countries?$filter=CountryName eq 'Germany'&$orderby=CountryName desc");
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal("DE", body.GetProperty("value")[0].GetProperty("Code").GetString());
+    }
 }

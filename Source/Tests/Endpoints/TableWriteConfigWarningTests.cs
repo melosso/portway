@@ -27,4 +27,23 @@ public class TableWriteConfigWarningTests
         Assert.Empty(errors);
         Assert.DoesNotContain(warnings, w => w.Contains("WriteMode"));
     }
+
+    [Fact]
+    public void CheckConfig_WarnsWhenReadableEndpointLacksAllowedColumns()
+    {
+        var (errors, warnings) = EndpointHandler.CheckConfig(EndpointType.SQL,
+            """{"DatabaseObjectName":"Items","AllowedMethods":["GET"]}""");
+
+        Assert.Empty(errors);
+        Assert.Contains(warnings, w => w.Contains("AllowedColumns") && w.Contains("every column"));
+    }
+
+    [Fact]
+    public void CheckConfig_AcceptsReadableEndpointWithAllowedColumns()
+    {
+        var (_, warnings) = EndpointHandler.CheckConfig(EndpointType.SQL,
+            """{"DatabaseObjectName":"Items","AllowedColumns":["Id"],"AllowedMethods":["GET"]}""");
+
+        Assert.DoesNotContain(warnings, w => w.Contains("AllowedColumns"));
+    }
 }

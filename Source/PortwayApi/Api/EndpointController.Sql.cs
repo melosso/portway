@@ -14,12 +14,17 @@ public sealed partial class EndpointController
         string? id,
         string? remainingPath,
         ODataReadOptions options,
+        IReadOnlyList<string> optionNames,
         string httpMethod = "GET")
     {
         if (!TryResolveEndpoint(EndpointType.SQL, endpointName, null, out var endpoint, out var resolveError))
         {
             return resolveError;
         }
+
+        var supported = SqlTableValuedFunctionHelper.IsTableValuedFunction(endpoint) ? ODataReadOptions.SqlFunctionOptions : ODataReadOptions.SqlOptions;
+        if (options.Refusal(optionNames, supported) is { } refusedOption)
+            return PortwayResults.BadRequest(refusedOption);
 
         var unreadablePath = id is null && !string.IsNullOrEmpty(remainingPath) && !SqlTableValuedFunctionHelper.IsTableValuedFunction(endpoint);
         if (_malformedSqlKey || unreadablePath)

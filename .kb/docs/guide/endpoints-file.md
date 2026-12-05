@@ -118,6 +118,12 @@ Authorization: Bearer YOUR_TOKEN
 }
 ```
 
+The list is sorted by file name. `prefix` limits the list to file names that start with the value. `$top` and `$skip` page the list; without `$top` the list contains every file. If more files exist, `nextLink` contains the next page URL. Other `$` options, repeated options and negative values return `400`.
+
+```http
+GET /api/{env}/files/{EndpointName}/list?$top=50&$skip=50
+```
+
 ### Download a file
 
 The `fileId` comes from the upload or list response:

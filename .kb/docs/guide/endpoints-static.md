@@ -47,15 +47,19 @@ All properties, types and defaults: [Entity configuration](/reference/entity-con
 
 ## OData filtering
 
-With `EnableFiltering: true`, static endpoints accept the same OData options as SQL endpoints:
+With `EnableFiltering: true`, JSON and XML static endpoints accept `$select`, `$filter`, `$orderby`, `$top` and `$skip`. JSON endpoints also accept `$count`.
 
 ```http
 GET /api/prod/ProductionMachine?$filter=status eq 'running'&$top=5&$orderby=name
 GET /api/prod/ProductionMachine?$select=id,name,status
 ```
 
+A filtered JSON response contains `nextLink` with the next page URL if more items match, and `totalCount` with `$count=true`. `$top` defaults to `10`.
+
 Filtered responses include these headers:
 
 - `X-Filtering-Status: Applied`
-- `X-Total-Count`: item count before filtering
-- `X-Returned-Count`: item count after filtering
+- `X-Total-Count`: item count after filtering, before paging
+- `X-Returned-Count`: item count in the response
+
+As expected, invalid or repeated `$` options, negative `$top` or `$skip` values, and any `$` option on an endpoint without filtering return `400`.

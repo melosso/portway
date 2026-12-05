@@ -1,25 +1,12 @@
 using System.Text;
 using System.Text.Json.Nodes;
-using Microsoft.AspNetCore.OpenApi;
-using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
 
 namespace PortwayApi.Classes.OpenApi;
 
-public sealed class FileEndpointDocumentFilter : IOpenApiDocumentTransformer
+public sealed partial class DynamicEndpointDocumentFilter
 {
-    private readonly ILogger<FileEndpointDocumentFilter> _logger;
-    private readonly EnvironmentSettings _environmentSettings;
-    private readonly IOptionsMonitor<OpenApiSettings> _openApiSettings;
-
-    public FileEndpointDocumentFilter(ILogger<FileEndpointDocumentFilter> logger, EnvironmentSettings environmentSettings, IOptionsMonitor<OpenApiSettings> openApiSettings)
-    {
-        _logger = logger;
-        _environmentSettings = environmentSettings;
-        _openApiSettings = openApiSettings;
-    }
-
-    public Task TransformAsync(OpenApiDocument document, OpenApiDocumentTransformerContext context, CancellationToken cancellationToken)
+    private void AddFileEndpoints(OpenApiDocument document)
     {
         try
         {
@@ -65,11 +52,9 @@ public sealed class FileEndpointDocumentFilter : IOpenApiDocumentTransformer
         {
             _logger.LogError(ex, "Error generating OpenAPI documentation for file endpoints");
         }
-
-        return Task.CompletedTask;
     }
 
-    private string GetOperationDescription(EndpointDefinition endpoint, string method, string defaultDescription)
+    private string FileOperationDescription(EndpointDefinition endpoint, string method, string defaultDescription)
     {
         // Check if there's a custom description for this method in the endpoint's Documentation
         if (endpoint.Documentation?.MethodDescriptions != null &&
@@ -173,7 +158,7 @@ public sealed class FileEndpointDocumentFilter : IOpenApiDocumentTransformer
         {
             Tags = new HashSet<OpenApiTagReference> { new OpenApiTagReference(tag) },
             Summary = $"Upload file to {endpointName}",
-            Description = GetOperationDescription(endpoint, "POST", $"Uploads a file to the {endpointName} storage endpoint"),
+            Description = FileOperationDescription(endpoint, "POST", $"Uploads a file to the {endpointName} storage endpoint"),
             OperationId = $"uploadFile_{endpointName}".Replace(" ", "_"),
             Parameters = new List<IOpenApiParameter>()
         };
@@ -280,7 +265,7 @@ public sealed class FileEndpointDocumentFilter : IOpenApiDocumentTransformer
         {
             Tags = new HashSet<OpenApiTagReference> { new OpenApiTagReference(tag) },
             Summary = $"Download file from {endpointName}",
-            Description = GetOperationDescription(endpoint, "GET", $"Downloads a file from the {endpointName} storage endpoint"),
+            Description = FileOperationDescription(endpoint, "GET", $"Downloads a file from the {endpointName} storage endpoint"),
             OperationId = $"downloadFile_{endpointName}".Replace(" ", "_"),
             Parameters = new List<IOpenApiParameter>()
         };
@@ -352,7 +337,7 @@ public sealed class FileEndpointDocumentFilter : IOpenApiDocumentTransformer
         {
             Tags = new HashSet<OpenApiTagReference> { new OpenApiTagReference(tag) },
             Summary = $"Delete file from {endpointName}",
-            Description = GetOperationDescription(endpoint, "DELETE", $"Deletes a file from the {endpointName} storage endpoint"),
+            Description = FileOperationDescription(endpoint, "DELETE", $"Deletes a file from the {endpointName} storage endpoint"),
             OperationId = $"deleteFile_{endpointName}".Replace(" ", "_"),
             Parameters = new List<IOpenApiParameter>()
         };
@@ -431,7 +416,7 @@ public sealed class FileEndpointDocumentFilter : IOpenApiDocumentTransformer
         {
             Tags = new HashSet<OpenApiTagReference> { new OpenApiTagReference(tag) },
             Summary = $"List files in {endpointName}",
-            Description = GetOperationDescription(endpoint, "LIST", $"Lists all files in the {endpointName} storage endpoint"),
+            Description = FileOperationDescription(endpoint, "LIST", $"Lists all files in the {endpointName} storage endpoint"),
             OperationId = $"listFiles_{endpointName}".Replace(" ", "_"),
             Parameters = new List<IOpenApiParameter>()
         };
@@ -458,6 +443,24 @@ public sealed class FileEndpointDocumentFilter : IOpenApiDocumentTransformer
             Required = false,
             Schema = new OpenApiSchema { Type = JsonSchemaType.String },
             Description = "Filter files by prefix"
+        });
+
+        operation.Parameters.Add(new OpenApiParameter
+        {
+            Name = "$top",
+            In = ParameterLocation.Query,
+            Required = false,
+            Schema = new OpenApiSchema { Type = JsonSchemaType.Integer, Minimum = "0" },
+            Description = "Maximum number of files, sorted by name. Default: all files"
+        });
+
+        operation.Parameters.Add(new OpenApiParameter
+        {
+            Name = "$skip",
+            In = ParameterLocation.Query,
+            Required = false,
+            Schema = new OpenApiSchema { Type = JsonSchemaType.Integer, Minimum = "0", Default = JsonValue.Create(0) },
+            Description = "Number of files to skip"
         });
 
         // Success response
@@ -594,6 +597,4 @@ public sealed class FileEndpointDocumentFilter : IOpenApiDocumentTransformer
         // Update operation description
         operation.Description = description.ToString();
     }
-    private List<string> GetEffectiveEnvironments(EndpointDefinition? definition)
-        => OpenApiEndpointCatalog.EffectiveEnvironments(definition, _environmentSettings);
 }

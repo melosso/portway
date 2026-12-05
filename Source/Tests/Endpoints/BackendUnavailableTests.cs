@@ -17,7 +17,7 @@ public sealed class BackendUnavailableTests : ApiTestBase, IDisposable
     public BackendUnavailableTests()
     {
         SetAllowedEnvironments(Env);
-        Write(Path.Combine(SqlDir, "Items"), new { DatabaseObjectName = "Items", AllowedColumns = new[] { "Id" }, AllowedEnvironments = new[] { Env } });
+        Write(Path.Combine(SqlDir, "Items"), new { DatabaseObjectName = "Items", PrimaryKey = "Id", Procedure = "dbo.WriteItems", AllowedColumns = new[] { "Id" }, AllowedMethods = new[] { "GET", "POST", "PUT", "PATCH", "DELETE" }, AllowedEnvironments = new[] { Env } });
         Write(Path.Combine(SqlDir, "Generated"), new
         {
             DatabaseObjectName = "GenerateItems",
@@ -69,6 +69,20 @@ public sealed class BackendUnavailableTests : ApiTestBase, IDisposable
     {
         var response = await _client.GetAsync($"/api/{Env}/{endpoint}", TestContext.Current.CancellationToken);
         await AssertUnavailable(response);
+    }
+
+    [Theory]
+    [InlineData("POST", "")]
+    [InlineData("PUT", "(1)")]
+    [InlineData("PATCH", "(1)")]
+    [InlineData("DELETE", "(1)")]
+    public async Task UnreachableSqlDatabase_Returns503ForEveryWriteMethod(string method, string key)
+    {
+        using var request = new HttpRequestMessage(new HttpMethod(method), $"/api/{Env}/UnavailableTest/Items{key}")
+        {
+            Content = method == "DELETE" ? null : new StringContent("{\"Id\":1}", System.Text.Encoding.UTF8, "application/json")
+        };
+        await AssertUnavailable(await _client.SendAsync(request, TestContext.Current.CancellationToken));
     }
 
     [Fact]

@@ -23,6 +23,28 @@ public sealed class StaticRequestHandler
 
 
     /// <summary>
+    /// OData options the endpoint evaluates: none without filtering, no $count for XML
+    /// </summary>
+    public static IReadOnlySet<string> SupportedOptions(EndpointDefinition endpoint)
+    {
+        if (endpoint.Properties?.GetValueOrDefault("EnableFiltering") is not true)
+            return ODataReadOptions.NoOptions;
+
+        var contentType = ContentTypeOf(endpoint);
+        return contentType.Contains("json") ? ODataReadOptions.StaticJsonOptions
+            : contentType.Contains("xml") ? ODataReadOptions.StaticXmlOptions
+            : ODataReadOptions.NoOptions;
+    }
+
+    private static string ContentTypeOf(EndpointDefinition endpoint)
+    {
+        var configured = endpoint.Properties!["ContentType"].ToString();
+        return string.IsNullOrEmpty(configured)
+            ? GetContentTypeFromExtension(endpoint.Properties["ContentFile"].ToString()!)
+            : configured;
+    }
+
+    /// <summary>
     /// Serves a resolved static endpoint request
     /// </summary>
     public async Task<IActionResult> HandleAsync(
@@ -30,12 +52,10 @@ public sealed class StaticRequestHandler
         EndpointDefinition endpoint,
         string env,
         string endpointName,
-        string? select,
-        string? filter,
-        string? orderby,
-        int top,
-        int skip)
+        ODataReadOptions options,
+        bool hasODataParams)
     {
+        var (select, filter, orderby, _, _, top, skip) = options;
         var url = $"{context.Request.Scheme}://{context.Request.Host}{context.Request.Path}{context.Request.QueryString}";
         Log.Debug("Static Content Request: {Url}", UrlRedaction.Redact(url));
 
@@ -51,16 +71,7 @@ public sealed class StaticRequestHandler
                 return PortwayResults.NotFound($"Content file not found: {contentFile}");
             }
 
-            // Get content type and filtering settings
-            var contentType = endpoint.Properties["ContentType"].ToString();
-
-            // Auto-detect content type if not specified
-            if (string.IsNullOrEmpty(contentType))
-            {
-                contentType = GetContentTypeFromExtension(contentFile);
-                Log.Debug("Auto-detected content type: {ContentType} for file: {ContentFile}", contentType, contentFile);
-            }
-
+            var contentType = ContentTypeOf(endpoint);
             var enableFiltering = (bool)(endpoint.Properties.GetValueOrDefault("EnableFiltering", false));
 
             // Content negotiation: Check if client's Accept header matches our content type
@@ -79,10 +90,6 @@ public sealed class StaticRequestHandler
                 }
             }
 
-            // Check if OData filtering is requested and supported
-            var hasODataParams = !string.IsNullOrEmpty(select) || !string.IsNullOrEmpty(filter) ||
-                               !string.IsNullOrEmpty(orderby) || context.Request.Query.ContainsKey("$top") || context.Request.Query.ContainsKey("$skip");
-
             // Serve from server-side cache when no OData params (raw file, cacheable as-is)
             byte[] contentBytes;
             if (!hasODataParams)
@@ -92,22 +99,27 @@ public sealed class StaticRequestHandler
                 if (cached != null)
                 {
                     Log.Debug("Cache hit for static content: {Endpoint}", endpointName);
-                    return new FileContentResult(cached, contentType!);
+                    contentBytes = cached;
                 }
-                contentBytes = await File.ReadAllBytesAsync(contentFilePath);
-                await _cacheManager.SetAsync(staticCacheKey, contentBytes, endpointName);
+                else
+                {
+                    contentBytes = await File.ReadAllBytesAsync(contentFilePath);
+                    await _cacheManager.SetAsync(staticCacheKey, contentBytes, endpointName);
+                }
             }
             else
             {
                 contentBytes = await File.ReadAllBytesAsync(contentFilePath);
             }
 
-            if (hasODataParams && enableFiltering)
+            // filterable json returns the collection envelope for every request
+            if (enableFiltering && (hasODataParams || contentType!.Contains("json")))
             {
                 if (contentType!.Contains("json"))
                 {
                     // Apply JSON filtering
-                    return await ApplyJsonFiltering(context, contentBytes, contentType, select, filter, orderby, top, skip);
+                    return await ApplyJsonFiltering(context, contentBytes, contentType, options,
+                        $"/api/{env}/{EndpointVersion.RoutePath(endpointName)}");
                 }
                 else if (contentType.Contains("xml"))
                 {
@@ -129,12 +141,10 @@ public sealed class StaticRequestHandler
         HttpContext context,
         byte[] jsonBytes,
         string contentType,
-        string? select,
-        string? filter,
-        string? orderby,
-        int top,
-        int skip)
+        ODataReadOptions options,
+        string path)
     {
+        var (select, filter, orderby, _, count, top, skip) = options;
         try
         {
             var json = Encoding.UTF8.GetString(jsonBytes);
@@ -201,7 +211,8 @@ public sealed class StaticRequestHandler
             }
 
             // Build result in the correct API format
-            var result = CollectionResponse<object>.Of(items.Select(SerializeJsonElement).ToList()!);
+            var nextLink = skip + items.Count < totalCount ? options.NextLink(path, top) : null;
+            var result = CollectionResponse<object>.Of(items.Select(SerializeJsonElement).ToList()!, nextLink, count ? totalCount : null);
 
             var resultJson = JsonSerializer.Serialize(result, SharedJsonOptions.Indented);
             var resultBytes = Encoding.UTF8.GetBytes(resultJson);
@@ -481,19 +492,8 @@ public sealed class StaticRequestHandler
                 Log.Debug("After orderby: items reordered");
             }
 
-            // Apply skip
-            if (skip > 0)
-            {
-                items = items.Skip(skip).ToList();
-                Log.Debug("After skip: {Count} items remaining", items.Count);
-            }
-
-            // Apply top
-            if (top > 0 && top < items.Count)
-            {
-                items = items.Take(top).ToList();
-                Log.Debug("After top: {Count} items selected", items.Count);
-            }
+            items = items.Skip(skip).Take(top).ToList();
+            Log.Debug("After pagination (skip:{Skip}, top:{Top}): {Count} items", skip, top, items.Count);
 
             // Apply select (field selection)
             if (!string.IsNullOrEmpty(select))

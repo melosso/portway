@@ -63,6 +63,7 @@ public sealed partial class EndpointController
                 WebhookOutcome.Stored => PortwayResults.Created("Webhook stored.", result.Id),
                 WebhookOutcome.UnknownId => PortwayResults.NotFound("Webhook not found."),
                 WebhookOutcome.Duplicate => PortwayResults.Mutation("Duplicate delivery ignored."),
+                WebhookOutcome.DeliveryConflict => PortwayResults.ValidationFailed([new ValidationDetail("DeliveryId", "The delivery id is stored with a different body. Send a new delivery id.")], "Delivery id reused with a different body"),
                 WebhookOutcome.InvalidDeliveryId => PortwayResults.BadRequest($"Delivery id is missing or longer than {WebhookRequestHandler.MaxDeliveryIdLength} characters."),
                 _ => PortwayResults.BadRequest("Environment is not configured properly.")
             };

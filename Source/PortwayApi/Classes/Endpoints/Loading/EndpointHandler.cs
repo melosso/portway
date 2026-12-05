@@ -24,7 +24,21 @@ public static partial class EndpointHandler
         ParseSqlEndpointDefinition,
         d => !string.IsNullOrWhiteSpace(d.DatabaseObjectName),
         "DatabaseObjectName is required",
-        (key, d) => Log.Debug($"SQL Endpoint: {key}; Object: {d.DatabaseSchema}.{d.DatabaseObjectName}; Namespace: {d.EffectiveNamespace ?? "None"}"));
+        (key, d) =>
+        {
+            Log.Debug($"SQL Endpoint: {key}; Object: {d.DatabaseSchema}.{d.DatabaseObjectName}; Namespace: {d.EffectiveNamespace ?? "None"}");
+            if (AllowedColumnsWarning(d) is { } warning)
+                Log.Warning("SQL endpoint {Endpoint}: {Warning}", key, warning);
+        });
+
+    /// <summary>
+    /// Returns a warning for a readable SQL endpoint with empty AllowedColumns
+    /// </summary>
+    internal static string? AllowedColumnsWarning(EndpointDefinition definition) =>
+        definition.Type == EndpointType.SQL && definition.AllowedColumns.Count == 0
+        && definition.Methods.Contains("GET", StringComparer.OrdinalIgnoreCase)
+            ? $"AllowedColumns is empty. GET returns every column of {definition.DatabaseSchema}.{definition.DatabaseObjectName}. Add the exposed columns to AllowedColumns."
+            : null;
 
     private static readonly EndpointLoaderSpec StaticLoaderSpec = new(
         "Static", "static", "static ", "entity.json", NamespaceAware: true,
@@ -83,15 +97,7 @@ public static partial class EndpointHandler
 
     internal static (IReadOnlyList<string> Errors, IReadOnlyList<string> Warnings) CheckConfig(EndpointType type, string json, string? file = null, string? endpointsDirectory = null)
     {
-        var spec = type switch
-        {
-            EndpointType.SQL => SqlLoaderSpec,
-            EndpointType.Proxy or EndpointType.Composite or EndpointType.Standard => ProxyLoaderSpec,
-            EndpointType.Files => FileLoaderSpec,
-            EndpointType.Static => StaticLoaderSpec,
-            EndpointType.Webhook => WebhookLoaderSpec,
-            _ => null
-        };
+        var spec = SpecFor(type);
         if (spec is null)
             return ([], []);
 
@@ -102,6 +108,8 @@ public static partial class EndpointHandler
             errors.AddRange(metadataErrors);
             if (endpointsDirectory is not null && key is not null && NameOwner(key, type) is { } owner)
                 errors.Add($"This name is already used by the {owner} endpoint {key}. Pick another name so both stay reachable.");
+            if (definition is not null && GroupTitleError(definition) is { } titleError)
+                errors.Add(titleError);
             if (type == EndpointType.Webhook)
                 errors.AddRange((definition?.AllowedColumns ?? []).Where(UnroutableWebhookId).Select(id => $"AllowedColumns id '{id}' cannot be used in a URL; remove spaces, slashes, quotes, brackets, ? # and %"));
             var warnings = new List<string>();
@@ -112,6 +120,8 @@ public static partial class EndpointHandler
                 if (rule.Warning is not null)
                     warnings.Add($"Verification.{id}: {rule.Warning}");
             }
+            if (definition is not null && AllowedColumnsWarning(definition) is { } columnsWarning)
+                warnings.Add(columnsWarning);
             if (definition is { UsesTableWrites: true } && SqlTableWriteBuilder.ValidateConfig(definition) is { } tableWriteError)
                 warnings.Add($"WriteMode: {tableWriteError}. The endpoint refuses writes");
             return (errors, warnings);
@@ -119,6 +129,41 @@ public static partial class EndpointHandler
         catch (JsonException ex)
         {
             return ([ex.Message], []);
+        }
+    }
+
+    private static EndpointLoaderSpec? SpecFor(EndpointType type) => type switch
+    {
+        EndpointType.SQL => SqlLoaderSpec,
+        EndpointType.Proxy or EndpointType.Composite or EndpointType.Standard => ProxyLoaderSpec,
+        EndpointType.Files => FileLoaderSpec,
+        EndpointType.Static => StaticLoaderSpec,
+        EndpointType.Webhook => WebhookLoaderSpec,
+        _ => null
+    };
+
+    /// <summary>
+    /// Returns an error if the endpoint's namespace has the /docs group title of another namespace
+    /// </summary>
+    internal static string? GroupTitleError(EndpointDefinition definition, string? replaces = null) =>
+        OpenApi.OpenApiTags.GroupTitleOwner(definition, OpenApi.OpenApiEndpointCatalog.All().Select(e => e.Definition).Where(e => !string.Equals(e.Identity, replaces, StringComparison.OrdinalIgnoreCase))) is { } owner
+            ? $"Namespace {definition.EffectiveNamespace} has the same /docs title as namespace {owner}. Set a NamespaceDisplayName that no other namespace uses."
+            : null;
+
+    /// <summary>
+    /// GroupTitleError for an endpoint file at a path that does not exist yet, ignoring the endpoint it replaces
+    /// </summary>
+    internal static string? GroupTitleError(EndpointType type, string json, string file, string endpointsDirectory, string replaces)
+    {
+        try
+        {
+            return SpecFor(type) is { } spec && EndpointDirectoryLoader.Evaluate(file, json, endpointsDirectory, spec).Definition is { } definition
+                ? GroupTitleError(definition, replaces)
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 

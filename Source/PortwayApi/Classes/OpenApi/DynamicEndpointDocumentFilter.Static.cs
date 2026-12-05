@@ -75,19 +75,20 @@ public sealed partial class DynamicEndpointDocumentFilter
                         {
                             [contentType] = new OpenApiMediaType
                             {
-                                Schema = contentType.Contains("json")
-                                    ? new OpenApiSchema { Type = JsonSchemaType.Object, Description = "JSON content" }
-                                    : new OpenApiSchema { Type = JsonSchemaType.String, Description = "Content" },
+                                Schema = enableFiltering && contentType.Contains("json")
+                                    ? StaticCollectionSchema(new OpenApiSchema { Type = JsonSchemaType.Object })
+                                    : contentType.Contains("json")
+                                        ? new OpenApiSchema { Type = JsonSchemaType.Object, Description = "JSON content" }
+                                        : new OpenApiSchema { Type = JsonSchemaType.String, Description = "Content" },
                                 Examples = contentType.Contains("json")
                                     ? new Dictionary<string, IOpenApiExample>
                                     {
                                         ["sample_data"] = new OpenApiExample
                                         {
                                             Summary = "Sample JSON data",
-                                            Value = new JsonArray
-                                            {
-                                                new JsonObject()
-                                            }
+                                            Value = enableFiltering
+                                                ? new JsonObject { ["success"] = true, ["count"] = 1, ["value"] = new JsonArray { new JsonObject() }, ["nextLink"] = null }
+                                                : new JsonArray { new JsonObject() }
                                         }
                                     }
                                     : new Dictionary<string, IOpenApiExample>
@@ -306,6 +307,18 @@ public sealed partial class DynamicEndpointDocumentFilter
                     Schema = new OpenApiSchema { Type = JsonSchemaType.Integer, Default = JsonValue.Create(0) },
                     Description = "Number of results to skip (OData $skip)"
                 });
+
+                if (contentType.Contains("json"))
+                {
+                    getOperation.Parameters.Add(new OpenApiParameter
+                    {
+                        Name = "$count",
+                        In = ParameterLocation.Query,
+                        Required = false,
+                        Schema = new OpenApiSchema { Type = JsonSchemaType.Boolean },
+                        Description = "Add totalCount, the number of matching items before paging"
+                    });
+                }
             }
 
             StandardResponses.AddErrors(getOperation, ApiOperationKind.Static);
@@ -319,6 +332,22 @@ public sealed partial class DynamicEndpointDocumentFilter
             }
         }
     }
+
+    /// <summary>
+    /// Collection envelope of a filterable static JSON endpoint
+    /// </summary>
+    internal static OpenApiSchema StaticCollectionSchema(IOpenApiSchema item) => new()
+    {
+        Type = JsonSchemaType.Object,
+        Properties = new Dictionary<string, IOpenApiSchema>
+        {
+            ["success"] = new OpenApiSchema { Type = JsonSchemaType.Boolean },
+            ["count"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
+            ["value"] = new OpenApiSchema { Type = JsonSchemaType.Array, Items = item },
+            ["nextLink"] = new OpenApiSchema { Type = JsonSchemaType.String | JsonSchemaType.Null },
+            ["totalCount"] = new OpenApiSchema { Type = JsonSchemaType.Integer, Description = "Number of matching items before paging; included with $count=true" }
+        }
+    };
 
     /// <summary>
     /// Mirrors a static GET as a QUERY operation whose OData criteria travel in the body instead of the URL
@@ -353,7 +382,8 @@ public sealed partial class DynamicEndpointDocumentFilter
                                 ["filter"] = new OpenApiSchema { Type = JsonSchemaType.String, Description = "OData $filter expression" },
                                 ["orderby"] = new OpenApiSchema { Type = JsonSchemaType.String, Description = "OData $orderby expression" },
                                 ["top"] = new OpenApiSchema { Type = JsonSchemaType.Integer, Default = JsonValue.Create(10) },
-                                ["skip"] = new OpenApiSchema { Type = JsonSchemaType.Integer, Default = JsonValue.Create(0) }
+                                ["skip"] = new OpenApiSchema { Type = JsonSchemaType.Integer, Default = JsonValue.Create(0) },
+                                ["count"] = new OpenApiSchema { Type = JsonSchemaType.Boolean, Description = "Adds totalCount. Applies to JSON content" }
                             }
                         }
                     }

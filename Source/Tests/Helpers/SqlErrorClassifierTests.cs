@@ -29,6 +29,10 @@ public class SqlErrorClassifierTests
     }
 
     [Fact]
+    public void SqliteError_DescribesErrorCodes() =>
+        Assert.Equal("Sqlite #19 extended 2067", SqlErrorClassifier.DescribeForLog(new Microsoft.Data.Sqlite.SqliteException("UNIQUE constraint failed", 19, 2067)));
+
+    [Fact]
     public void UnknownDbException_IsNotTypeMismatch() =>
         Assert.False(SqlErrorClassifier.IsTypeMismatch(new FakeDbException("boom")));
 

@@ -43,8 +43,7 @@ public static class ColumnMappingHelper
             return [InvalidExpression];
         }
 
-        var columns = aliasToDatabase.Keys.Concat(aliasToDatabase.Values).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return names.Where(name => !columns.Contains(name)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return names.Where(name => !aliasToDatabase.ContainsKey(name)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     private static readonly EdmModel EmptyModel = new();

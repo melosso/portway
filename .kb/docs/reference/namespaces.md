@@ -141,6 +141,8 @@ An endpoint without a namespace is placed in the `ns:{DefaultGroup}` group (`Ope
 
 Endpoints in one namespace should share one `NamespaceDisplayName` and one `NamespaceDescription`. Set them on every endpoint in the namespace or on one. With conflicting values the ordinal first value is used, and startup logs a warning with the namespace, the setting and its values.
 
+A group title is unique among the groups with the same parent. The console refuses a save or a rename that gives a namespace the title of another namespace, for example `Finances` with `"NamespaceDisplayName": "Finance"` next to the namespace `Finance`. For endpoint files with such a title, startup logs a warning and `/docs` titles both groups by their namespace path.
+
 Within each group, endpoints precede subgroups. Both are ordered by title. A namespace named like `DefaultGroup` shares its group.
 
 ```json

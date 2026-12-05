@@ -1,5 +1,7 @@
 namespace PortwayApi.Tests.Parity;
 
+using Xunit;
+
 using PortwayApi.Services.Providers;
 
 public sealed class SqliteParityFixture : ParityDatabaseFixture
@@ -46,9 +48,11 @@ public sealed class SqliteParityFixture : ParityDatabaseFixture
     ];
 }
 
+[Collection(nameof(SqliteParityFixture))]
 public sealed class SqliteProviderParityTests(SqliteParityFixture fixture)
     : ProviderParityTests<SqliteParityFixture>(fixture);
 
+[Collection(nameof(SqliteParityFixture))]
 public sealed class SqliteProviderHttpParityTests(SqliteParityFixture fixture)
     : ProviderHttpParityTests<SqliteParityFixture>(fixture)
 {

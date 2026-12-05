@@ -2,6 +2,7 @@ namespace PortwayApi.Tests.Parity;
 
 using Xunit;
 
+[Collection(nameof(PostgreSqlParityFixture))]
 public sealed class PostgreSqlProviderParityTests(PostgreSqlParityFixture fixture)
     : ProviderParityTests<PostgreSqlParityFixture>(fixture)
 {
@@ -25,5 +26,6 @@ public sealed class PostgreSqlProviderParityTests(PostgreSqlParityFixture fixtur
     }
 }
 
+[Collection(nameof(PostgreSqlParityFixture))]
 public sealed class PostgreSqlProviderHttpParityTests(PostgreSqlParityFixture fixture)
     : ProviderHttpParityTests<PostgreSqlParityFixture>(fixture);

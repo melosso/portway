@@ -10,7 +10,7 @@ using Xunit;
 /// Parity oracle: the same scenarios run against every provider's real database (issue #29)
 /// </summary>
 [Trait("Category", "Parity")]
-public abstract class ProviderParityTests<TFixture>(TFixture fixture) : IClassFixture<TFixture>
+public abstract class ProviderParityTests<TFixture>(TFixture fixture)
     where TFixture : ParityDatabaseFixture
 {
     private readonly TFixture _fixture = fixture;
@@ -275,20 +275,22 @@ public abstract class ProviderParityTests<TFixture>(TFixture fixture) : IClassFi
         var provider = _fixture.Provider;
         await using var connection = provider.CreateConnection(_fixture.ConnectionString);
         await connection.OpenAsync();
+        // rolled back on dispose, the http parity class reads the same rows
+        await using var transaction = await connection.BeginTransactionAsync();
 
         var (sql, parameters) = CreateConverter().ConvertToSQL(table, new Dictionary<string, string> { ["select"] = "Name" },
             _fixture.ProviderType, null, [new TenantPredicate("Id", ParityDatabaseFixture.GuidKey)]);
-        Assert.Equal("Kept", Assert.Single(await connection.QueryAsync<string>(sql, new DynamicParameters(parameters))));
+        Assert.Equal("Kept", Assert.Single(await connection.QueryAsync<string>(sql, new DynamicParameters(parameters), transaction)));
 
         var update = SqlTableWriteBuilder.BuildUpdate(provider, table, "Id", ParityDatabaseFixture.GuidKey,
             new Dictionary<string, object?> { ["Name"] = "Changed" });
-        Assert.Equal(1, await connection.ExecuteAsync(update.Sql, update.Parameters));
+        Assert.Equal(1, await connection.ExecuteAsync(update.Sql, update.Parameters, transaction));
 
         var select = SqlTableWriteBuilder.BuildSelectByKey(provider, table, "Id", ParityDatabaseFixture.GuidKey);
-        Assert.Equal("Changed", (string)Assert.Single(await connection.QueryAsync(select.Sql, select.Parameters)).Name);
+        Assert.Equal("Changed", (string)Assert.Single(await connection.QueryAsync(select.Sql, select.Parameters, transaction)).Name);
 
         var delete = SqlTableWriteBuilder.BuildDelete(provider, table, "Id", ParityDatabaseFixture.RemovableGuidKey);
-        Assert.Equal(1, await connection.ExecuteAsync(delete.Sql, delete.Parameters));
+        Assert.Equal(1, await connection.ExecuteAsync(delete.Sql, delete.Parameters, transaction));
     }
 
     private async Task<List<int>> TenantIds(string column, string value, string? filter = null)

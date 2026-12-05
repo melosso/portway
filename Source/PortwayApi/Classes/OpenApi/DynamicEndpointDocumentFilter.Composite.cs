@@ -1,28 +1,13 @@
 using System.Text.Json.Nodes;
-using Microsoft.AspNetCore.OpenApi;
-using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
 
 namespace PortwayApi.Classes.OpenApi;
 
-/// <summary>
-/// This adds dynamic example loading while keeping all existing hardcoded examples as fallback
-/// </summary>
-public sealed class CompositeEndpointDocumentFilter : IOpenApiDocumentTransformer
+public sealed partial class DynamicEndpointDocumentFilter
 {
-    private readonly ILogger<CompositeEndpointDocumentFilter> _logger;
-    private readonly OpenApiExampleLoader _exampleLoader;
-    private readonly IOptionsMonitor<OpenApiSettings> _openApiSettings;
+    private readonly OpenApiExampleLoader _exampleLoader = new();
 
-    public CompositeEndpointDocumentFilter(ILogger<CompositeEndpointDocumentFilter> logger, IOptionsMonitor<OpenApiSettings> openApiSettings)
-    {
-        _logger = logger;
-        _openApiSettings = openApiSettings;
-        // Initialize example loader without passing logger (it creates its own if needed)
-        _exampleLoader = new OpenApiExampleLoader();
-    }
-
-    public Task TransformAsync(OpenApiDocument document, OpenApiDocumentTransformerContext context, CancellationToken cancellationToken)
+    private void AddCompositeEndpoints(OpenApiDocument document)
     {
         try
         {
@@ -184,8 +169,6 @@ public sealed class CompositeEndpointDocumentFilter : IOpenApiDocumentTransforme
         {
             _logger.LogError(ex, "Error generating OpenAPI documentation for composite endpoints");
         }
-
-        return Task.CompletedTask;
     }
 
     /// <summary>
@@ -303,38 +286,4 @@ public sealed class CompositeEndpointDocumentFilter : IOpenApiDocumentTransforme
     /// <summary>
     /// Get allowed environments
     /// </summary>
-    private List<string> GetAllowedEnvironments()
-    {
-        try
-        {
-            var environmentsPath = Path.Combine(Directory.GetCurrentDirectory(), "environments");
-            if (!Directory.Exists(environmentsPath))
-            {
-                return new List<string> { "demo" };
-            }
-
-            return Directory.GetDirectories(environmentsPath)
-                .Select(Path.GetFileName)
-                .Where(name => !string.IsNullOrEmpty(name))
-                .Select(name => name!)
-                .ToList();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Error reading allowed environments, using default");
-            return new List<string> { "demo" };
-        }
-    }
-
-    /// <summary>
-    /// Gets the effective list of allowed environments for an endpoint. Uses endpoint-specific AllowedEnvironments if defined, otherwise falls back to global settings
-    /// </summary>
-    private List<string> GetEffectiveEnvironments(EndpointDefinition? definition)
-    {
-        if (definition?.AllowedEnvironments != null && definition.AllowedEnvironments.Any())
-        {
-            return definition.AllowedEnvironments;
-        }
-        return GetAllowedEnvironments();
-    }
 }

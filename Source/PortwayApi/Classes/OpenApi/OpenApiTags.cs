@@ -73,6 +73,42 @@ internal static class OpenApiTags
             .Select(g => (Namespace: g.Key, Values: (IReadOnlyList<string>)g.Select(e => setting(e)!).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList()))
             .Where(c => c.Values.Count > 1);
 
+    /// <summary>
+    /// Another documented namespace with the same parent and the same /docs group title as the endpoint's namespace; null when the title is unique
+    /// </summary>
+    public static string? GroupTitleOwner(EndpointDefinition candidate, IEnumerable<EndpointDefinition> loaded)
+    {
+        if (!OpenApiEndpointCatalog.IsDocumented(candidate) || !candidate.HasNamespace)
+            return null;
+
+        var ns = candidate.EffectiveNamespace!;
+        var labels = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var endpoint in loaded.Where(e => OpenApiEndpointCatalog.IsDocumented(e) && e.HasNamespace && !string.Equals(e.Identity, candidate.Identity, StringComparison.OrdinalIgnoreCase)))
+        {
+            var path = endpoint.EffectiveNamespace!;
+            labels[path] = OrdinalFirst(labels.GetValueOrDefault(path), endpoint.NamespaceDisplayName);
+            for (var cut = path.LastIndexOf('/'); cut > 0; cut = path.LastIndexOf('/', cut - 1))
+                labels.TryAdd(path[..cut], null);
+        }
+
+        var title = string.IsNullOrWhiteSpace(candidate.NamespaceDisplayName) ? Title(ns, labels.GetValueOrDefault(ns)) : candidate.NamespaceDisplayName;
+        return labels
+            .Where(other => !string.Equals(other.Key, ns, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(Parent(other.Key), Parent(ns), StringComparison.OrdinalIgnoreCase)
+                && string.Equals(Title(other.Key, other.Value), title, StringComparison.OrdinalIgnoreCase))
+            .Select(other => other.Key)
+            .Order(StringComparer.Ordinal)
+            .FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Title of a group without a label, its last namespace segment
+    /// </summary>
+    public static string Title(string path, string? label = null) =>
+        string.IsNullOrWhiteSpace(label) ? path[(path.LastIndexOf('/') + 1)..] : label;
+
+    private static string Parent(string path) => path.LastIndexOf('/') is > 0 and var cut ? path[..cut] : string.Empty;
+
     private static string? OrdinalFirst(string? current, string? candidate) =>
         string.IsNullOrWhiteSpace(candidate) || (current is not null && string.CompareOrdinal(current, candidate) <= 0) ? current : candidate;
 
