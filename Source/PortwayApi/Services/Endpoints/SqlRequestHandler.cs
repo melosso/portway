@@ -815,9 +815,7 @@ public sealed partial class SqlRequestHandler
         }
         catch (DbException dbEx)
         {
-            Log.Error(dbEx, "Database error for {Endpoint} ({Detail}): {ErrorMessage}",
-                endpointName, SqlErrorClassifier.DescribeForLog(dbEx), dbEx.Message);
-            return PortwayResults.ServerError(context, "Internal operation failed");
+            return MaskedDataError(context, dbEx, endpointName);
         }
         catch (Exception ex)
         {
@@ -955,9 +953,7 @@ public sealed partial class SqlRequestHandler
         }
         catch (DbException dbEx)
         {
-            Log.Error(dbEx, "Database error for {Endpoint} ({Detail}): {ErrorMessage}",
-                endpointName, SqlErrorClassifier.DescribeForLog(dbEx), dbEx.Message);
-            return PortwayResults.ServerError(context, "Internal operation failed");
+            return MaskedDataError(context, dbEx, endpointName);
         }
         catch (Exception ex)
         {
@@ -1084,9 +1080,7 @@ public sealed partial class SqlRequestHandler
         }
         catch (DbException dbEx)
         {
-            Log.Error(dbEx, "Database error for {Endpoint} ({Detail}): {ErrorMessage}",
-                endpointName, SqlErrorClassifier.DescribeForLog(dbEx), dbEx.Message);
-            return PortwayResults.ServerError(context, "Internal operation failed");
+            return MaskedDataError(context, dbEx, endpointName);
         }
         catch (Exception ex)
         {
