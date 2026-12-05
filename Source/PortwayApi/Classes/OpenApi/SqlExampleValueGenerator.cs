@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 namespace PortwayApi.Classes.OpenApi;
 
 /// <summary>
-/// Generates example JSON values for OpenAPI documentation based on SQL column/parameter metadata. Extracted from SqlMetadataDocumentFilter to enable unit testing
+/// Generates example JSON values for OpenAPI documentation based on SQL column/parameter metadata. Extracted from DynamicEndpointDocumentFilter to enable unit testing
 /// </summary>
 public static class SqlExampleValueGenerator
 {

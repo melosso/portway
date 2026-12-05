@@ -1,24 +1,13 @@
 using PortwayApi.Services.Database;
 using System.Text.Json.Nodes;
-using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 using Serilog;
 
 namespace PortwayApi.Classes.OpenApi;
 
-/// <summary>
-/// Document filter that enriches SQL endpoint documentation with database column metadata
-/// </summary>
-public sealed class SqlMetadataDocumentFilter : IOpenApiDocumentTransformer
+public sealed partial class DynamicEndpointDocumentFilter
 {
-    private readonly Services.SqlMetadataService _metadataService;
-
-    public SqlMetadataDocumentFilter(Services.SqlMetadataService metadataService)
-    {
-        _metadataService = metadataService;
-    }
-
-    public Task TransformAsync(OpenApiDocument document, OpenApiDocumentTransformerContext context, CancellationToken cancellationToken)
+    private void ApplySqlMetadata(OpenApiDocument document)
     {
         try
         {
@@ -28,8 +17,6 @@ public sealed class SqlMetadataDocumentFilter : IOpenApiDocumentTransformer
         {
             Log.Error(ex, "Error applying SQL metadata to OpenAPI documentation");
         }
-
-        return Task.CompletedTask;
     }
 
     /// <summary>

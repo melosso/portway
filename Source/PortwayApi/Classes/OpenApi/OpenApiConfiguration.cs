@@ -162,10 +162,6 @@ public static class OpenApiConfiguration
                 options.AddDocumentTransformer<StandardResponsesDocumentFilter>();
                 options.AddDocumentTransformer<DynamicOpenApiDocumentFilter>();
                 options.AddDocumentTransformer<DynamicEndpointDocumentFilter>();
-                options.AddDocumentTransformer<CompositeEndpointDocumentFilter>();
-                options.AddDocumentTransformer<FileEndpointDocumentFilter>();
-                options.AddDocumentTransformer<SqlMetadataDocumentFilter>();
-                options.AddDocumentTransformer<StaticMetadataDocumentFilter>();
                 options.AddDocumentTransformer<ResponseDescriptionDocumentFilter>();
                 options.AddDocumentTransformer(EndpointStateDocumentFilter.Deprecated());
                 options.AddDocumentTransformer(EndpointStateDocumentFilter.Disabled());

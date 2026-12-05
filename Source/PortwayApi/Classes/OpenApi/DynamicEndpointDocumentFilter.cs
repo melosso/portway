@@ -10,12 +10,14 @@ public sealed partial class DynamicEndpointDocumentFilter : IOpenApiDocumentTran
     private readonly ILogger<DynamicEndpointDocumentFilter> _logger;
     private readonly EnvironmentSettings _environmentSettings;
     private readonly IOptionsMonitor<OpenApiSettings> _openApiSettings;
+    private readonly Services.SqlMetadataService _metadataService;
 
-    public DynamicEndpointDocumentFilter(ILogger<DynamicEndpointDocumentFilter> logger, EnvironmentSettings environmentSettings, IOptionsMonitor<OpenApiSettings> openApiSettings)
+    public DynamicEndpointDocumentFilter(ILogger<DynamicEndpointDocumentFilter> logger, EnvironmentSettings environmentSettings, IOptionsMonitor<OpenApiSettings> openApiSettings, Services.SqlMetadataService metadataService)
     {
         _logger = logger;
         _environmentSettings = environmentSettings;
         _openApiSettings = openApiSettings;
+        _metadataService = metadataService;
     }
 
     private static string TagFor(EndpointDefinition definition) => OpenApiTags.NameFor(definition);
@@ -25,7 +27,17 @@ public sealed partial class DynamicEndpointDocumentFilter : IOpenApiDocumentTran
 
     public Task TransformAsync(OpenApiDocument document, OpenApiDocumentTransformerContext context, CancellationToken cancellationToken)
     {
-        _logger.LogDebug("DynamicEndpointDocumentFilter called");
+        AddEndpointPaths(document);
+        AddCompositeEndpoints(document);
+        AddFileEndpoints(document);
+        // metadata steps replace the 200 schemas built above
+        ApplySqlMetadata(document);
+        ApplyStaticMetadata(document);
+        return Task.CompletedTask;
+    }
+
+    private void AddEndpointPaths(OpenApiDocument document)
+    {
 
         try
         {
@@ -55,12 +67,11 @@ public sealed partial class DynamicEndpointDocumentFilter : IOpenApiDocumentTran
                 }
             }
 
-            return Task.CompletedTask;
+            return;
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error applying document filter");
-            return Task.CompletedTask;
         }
     }
 

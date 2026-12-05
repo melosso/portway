@@ -1,20 +1,16 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
-using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 using Serilog;
 
 namespace PortwayApi.Classes.OpenApi;
 
-/// <summary>
-/// Document transformer that enriches static JSON, CSV, and XML endpoint documentation by analyzing actual content files while generating randomized mock data for examples to prevent data leakage
-/// </summary>
-public sealed class StaticMetadataDocumentFilter : IOpenApiDocumentTransformer
+public sealed partial class DynamicEndpointDocumentFilter
 {
-    private const long MaxFileSizeToAnalyze = 1 * 1024 * 1024; // 1 MB limit for analysis
+    private const long MaxFileSizeToAnalyze = 1 * 1024 * 1024;
 
-    public Task TransformAsync(OpenApiDocument document, OpenApiDocumentTransformerContext context, CancellationToken cancellationToken)
+    private void ApplyStaticMetadata(OpenApiDocument document)
     {
         try
         {
@@ -24,8 +20,6 @@ public sealed class StaticMetadataDocumentFilter : IOpenApiDocumentTransformer
         {
             Log.Error(ex, "Error applying static metadata to OpenAPI documentation");
         }
-
-        return Task.CompletedTask;
     }
 
     private void EnrichStaticEndpointsWithMetadata(OpenApiDocument document)
