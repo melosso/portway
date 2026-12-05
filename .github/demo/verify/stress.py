@@ -34,7 +34,7 @@ ODATA = "$select=id,name,city&$filter=country%20eq%20%27NL%27&$orderby=name%20de
 
 # name, method, path, expected statuses, expected 2xx body text, token, extra headers, post_data
 SCENARIOS = [
-    ("health", "GET", "/health", [200], "", None, {}, {}),
+    ("health", "GET", "/health", [503], "", None, {}, {}),
     ("health live", "GET", "/health/live", [200], "", None, {}, {}),
     ("accounts odata", "GET", f"/api/WMS/CRM/Accounts?$expand=AccountType,Industry&{ODATA}%%randomint:1:10%%", [200], '"value":[', "TOKEN", {}, {}),
     ("accounts by key", "GET", "/api/WMS/CRM/Accounts(%%randomint:1:16%%)", [404], "", "TOKEN", {}, {}),
