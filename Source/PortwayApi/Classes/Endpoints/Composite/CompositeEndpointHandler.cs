@@ -118,7 +118,7 @@ public sealed class CompositeEndpointHandler
                     Log.Debug("Composite step {StepName} upstream response: {ResponseContent}", ex.StepName,
                         ex.ResponseContent.Length > 200 ? ex.ResponseContent[..200] + "..." : ex.ResponseContent);
 
-                    int statusCode = ex.StatusCode >= 400 && ex.StatusCode < 600 ? ex.StatusCode : 500;
+                    int statusCode = ex.StatusCode >= 400 && ex.StatusCode < 600 ? ProxyFailoverHelper.GatewayStatus(ex.StatusCode) : 500;
 
                     return Results.Json(CompositeErrorResponse.Of($"Error executing step '{ex.StepName}'",
                         PortwayResults.TraceIdOf(context), ex.StepName, completedSteps, ex.ErrorDetail, ex.StatusCode),

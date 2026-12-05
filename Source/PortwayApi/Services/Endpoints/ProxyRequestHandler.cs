@@ -730,6 +730,14 @@ public sealed class ProxyRequestHandler
         // Store response headers for cache and apply to current response
         var responseHeaders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+        if (ProxyFailoverHelper.GatewayStatus((int)response.StatusCode) != (int)response.StatusCode)
+        {
+            Log.Warning("Proxy endpoint {Endpoint} [{TraceRef}]: connected service returned {Status}", endpointName, PortwayResults.TraceRefOf(context), (int)response.StatusCode);
+            context.Response.StatusCode = StatusCodes.Status502BadGateway;
+            await context.Response.WriteAsJsonAsync(ErrorResponse.Traced($"The connected service refused the request (HTTP {(int)response.StatusCode}).", PortwayResults.TraceIdOf(context)));
+            return (false, string.Empty, responseHeaders, StatusCodes.Status502BadGateway, null);
+        }
+
         var responseHeadersToStrip = HeaderPolicy.StrippedFromUpstream;
 
         // Copy response headers

@@ -153,4 +153,10 @@ public static class ProxyFailoverHelper
     }
 
     public static bool IsTransientStatus(int statusCode) => statusCode is 502 or 503 or 504;
+
+    /// <summary>
+    /// Maps an upstream 401 or 403 to 502. Other statuses are unchanged.
+    /// </summary>
+    public static int GatewayStatus(int upstreamStatus) =>
+        upstreamStatus is StatusCodes.Status401Unauthorized or StatusCodes.Status403Forbidden ? StatusCodes.Status502BadGateway : upstreamStatus;
 }
