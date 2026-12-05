@@ -166,11 +166,11 @@ public abstract class ProviderHttpParityTests<TFixture> : ApiTestBase, IDisposab
     [DockerFact]
     public async Task Webhook_DuplicateDelivery_Returns200AndStoresOnce()
     {
-        async Task<HttpStatusCode> Deliver(string messageId)
+        async Task<HttpStatusCode> Deliver(string messageId, string body = """{"a":1}""")
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/{Env}/{_namespace}/Hooks/dedupe")
             {
-                Content = new StringContent("""{"a":1}""", Encoding.UTF8, "application/json")
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
             };
             request.Headers.Add("X-Hook-Key", HookSecret);
             request.Headers.Add("X-Message-Id", messageId);
@@ -180,6 +180,7 @@ public abstract class ProviderHttpParityTests<TFixture> : ApiTestBase, IDisposab
         var messageId = $"http-{Guid.NewGuid():N}";
         Assert.Equal(HttpStatusCode.Created, await Deliver(messageId));
         Assert.Equal(HttpStatusCode.OK, await Deliver(messageId));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, await Deliver(messageId, """{"a":2}"""));
         Assert.Equal(HttpStatusCode.Created, await Deliver(messageId + "-next"));
     }
 

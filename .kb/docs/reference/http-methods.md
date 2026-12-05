@@ -72,6 +72,20 @@ DELETE /api/prod/Products?id=abc123
 
 Proxy endpoints forward these methods unchanged unless a translation applies.
 
+## Retrying writes
+
+The gateway doesn't accept an `Idempotency-Key` header. A repeated write will trigger the same event:
+
+| Endpoint | Repeated request |
+|---|---|
+| SQL table write mode | `POST` with the key in the body returns `409`. `POST` to a table with a database-generated key creates a second row. `PUT` and `PATCH` write the same values. `DELETE` returns `404` |
+| SQL stored procedure | The procedure runs again. The result depends on the procedure |
+| Proxy | The request is sent to the upstream again. `Retry` and `FallbackUrls` also resend `POST` ([Entity configuration](/reference/entity-config#proxy)) |
+| Composite | Every step runs again. Steps are not a transaction ([Composite Endpoints](/guide/endpoints-composite)) |
+| Webhook | `Deduplicate: true` stores a delivery once ([Webhook Endpoints](/guide/endpoints-webhook#deduplication)) |
+
+Retry a `POST` after a timeout or a `5xx` response if the endpoint returns `409` for a duplicate, or after the client reads the record.
+
 ## MERGE and method translation
 
 The `MERGE` method is the OData name for a partial update and an alias of `PATCH` if `AllowedMethods` contains it. Stored procedures receive `@Method` as `PATCH` for both. The OpenAPI document declares `MERGE` under `additionalOperations`.

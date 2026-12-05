@@ -14,7 +14,8 @@ public enum WebhookOutcome
     UnknownId,
     NotConfigured,
     InvalidDeliveryId,
-    Duplicate
+    Duplicate,
+    DeliveryConflict
 }
 
 public readonly record struct WebhookResult(WebhookOutcome Outcome, long Id = 0);
@@ -32,8 +33,10 @@ public sealed class WebhookRequestHandler(
             return new WebhookResult(WebhookOutcome.UnknownId);
 
         string? deliveryId = null;
+        var compareBody = false;
         if (endpoint.Verification?.GetValueOrDefault(webhookId) is { Deduplicate: true } rule)
         {
+            compareBody = !rule.BodyHashKey;
             deliveryId = DeliveryId(rule, rawBody, headers);
             if (deliveryId is not { Length: > 0 and <= MaxDeliveryIdLength })
                 return new WebhookResult(WebhookOutcome.InvalidDeliveryId);
@@ -57,7 +60,8 @@ public sealed class WebhookRequestHandler(
         };
         if (deliveryId is not null)
             values["DeliveryId"] = deliveryId;
-        var insert = SqlTableWriteBuilder.BuildInsertReturningId(provider, schema.Length > 0 ? $"{schema}.{tableName}" : tableName, values);
+        var table = schema.Length > 0 ? $"{schema}.{tableName}" : tableName;
+        var insert = SqlTableWriteBuilder.BuildInsertReturningId(provider, table, values);
 
         long insertedId;
         try
@@ -66,6 +70,9 @@ public sealed class WebhookRequestHandler(
         }
         catch (System.Data.Common.DbException ex) when (deliveryId is not null && SqlErrorClassifier.IsDuplicateKey(ex))
         {
+            if (compareBody && !await StoredPayloadEqualsAsync(connection, provider, table, webhookId, deliveryId, rawBody, cancellationToken))
+                return new WebhookResult(WebhookOutcome.DeliveryConflict);
+
             Log.Debug("Duplicate webhook delivery ignored: {WebhookId}", webhookId);
             return new WebhookResult(WebhookOutcome.Duplicate);
         }
@@ -76,6 +83,14 @@ public sealed class WebhookRequestHandler(
 
         Log.Debug("Webhook stored: {WebhookId} (ID: {InsertedId})", webhookId, insertedId);
         return new WebhookResult(WebhookOutcome.Stored, insertedId);
+    }
+
+    private static async Task<bool> StoredPayloadEqualsAsync(System.Data.Common.DbConnection connection, ISqlProvider provider, string table, string webhookId, string deliveryId, string rawBody, CancellationToken cancellationToken)
+    {
+        var select = SqlTableWriteBuilder.BuildSelectWhere(provider, table, "Payload",
+            new Dictionary<string, object> { ["WebhookId"] = webhookId, ["DeliveryId"] = deliveryId });
+        var stored = await connection.ExecuteScalarAsync<string?>(new CommandDefinition(select.Sql, select.Parameters, cancellationToken: cancellationToken));
+        return string.Equals(stored, rawBody, StringComparison.Ordinal);
     }
 
     public const int MaxDeliveryIdLength = 255;
