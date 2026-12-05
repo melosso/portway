@@ -40,6 +40,10 @@ public static partial class WebUiEndpointExtensions
 
             var oldDir = Path.GetDirectoryName(filePath!)!;
             var oldFolderName = Path.GetFileName(oldDir);
+            if (TypeStringToEndpointType(type) is { } renamedType
+                && EndpointHandler.GroupTitleError(renamedType, WithoutNamespace(await File.ReadAllTextAsync(filePath!), oldFolderName), newFilePath!, EndpointsDirectoryOf(type)!, name) is { } titleError)
+                return PortwayResults.MinimalError(titleError, 409);
+
             var newDir = Path.GetDirectoryName(newFilePath!)!;
             Directory.CreateDirectory(Path.GetDirectoryName(newDir)!);
             Directory.Move(oldDir, newDir);
@@ -49,16 +53,9 @@ public static partial class WebUiEndpointExtensions
             try
             {
                 var movedJson = await File.ReadAllTextAsync(newFilePath!);
-                using var doc = JsonDocument.Parse(movedJson);
-                if (doc.RootElement.TryGetProperty("Namespace", out var nsEl)
-                    && nsEl.ValueKind == JsonValueKind.String
-                    && string.Equals(nsEl.GetString(), oldFolderName, StringComparison.OrdinalIgnoreCase))
-                {
-                    var dict = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(movedJson)!;
-                    dict.Remove("Namespace");
-                    await File.WriteAllTextAsync(newFilePath!,
-                        JsonSerializer.Serialize(dict, SharedJsonOptions.Indented));
-                }
+                var cleared = WithoutNamespace(movedJson, oldFolderName);
+                if (!ReferenceEquals(cleared, movedJson))
+                    await File.WriteAllTextAsync(newFilePath!, cleared);
             }
             catch (Exception ex) { Log.Warning(ex, "Renamed endpoint to {NewName} but could not clear doubled Namespace from entity.json", newName); }
 
@@ -333,6 +330,26 @@ public static partial class WebUiEndpointExtensions
         TypeStringToEndpointType(type) is { } endpointType
             ? EndpointHandler.CheckConfig(endpointType, json, filePath, filePath is null ? null : EndpointsDirectoryOf(type))
             : ([], []);
+
+    // returns the same instance when Namespace differs from the folder name
+    private static string WithoutNamespace(string json, string folderName)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (!doc.RootElement.TryGetProperty("Namespace", out var nsEl) || nsEl.ValueKind != JsonValueKind.String
+                || !string.Equals(nsEl.GetString(), folderName, StringComparison.OrdinalIgnoreCase))
+                return json;
+        }
+        catch (JsonException)
+        {
+            return json;
+        }
+
+        var dict = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json)!;
+        dict.Remove("Namespace");
+        return JsonSerializer.Serialize(dict, SharedJsonOptions.Indented);
+    }
 
     private static IResult ConfigErrors(IReadOnlyList<string> errors) =>
         Results.Json(new { error = string.Join("; ", errors), errors }, statusCode: 400);

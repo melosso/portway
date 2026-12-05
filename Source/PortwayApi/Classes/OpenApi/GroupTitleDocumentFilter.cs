@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 
 /// <summary>
-/// Titles every group tag no endpoint labelled with its last namespace segment, after all labels are declared so load order cannot pick the title
+/// Titles every group tag no endpoint labelled with its last namespace segment, after all labels are declared so load order cannot pick the title. Sibling groups with the same title are titled by their path
 /// </summary>
 public sealed class GroupTitleDocumentFilter : IOpenApiDocumentTransformer
 {
@@ -14,8 +14,15 @@ public sealed class GroupTitleDocumentFilter : IOpenApiDocumentTransformer
         {
             if (OpenApiTags.GroupPath(tag.Name) is { } path)
             {
-                tag.Summary ??= path[(path.LastIndexOf('/') + 1)..];
+                tag.Summary ??= OpenApiTags.Title(path);
             }
+        }
+
+        var groups = (document.Tags ?? Enumerable.Empty<OpenApiTag>()).Where(t => OpenApiTags.GroupPath(t.Name) is not null).ToList();
+        foreach (var clash in groups.GroupBy(t => $"{t.Parent?.Name}\n{t.Summary}", StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+        {
+            foreach (var tag in clash)
+                tag.Summary = OpenApiTags.GroupPath(tag.Name);
         }
 
         return Task.CompletedTask;

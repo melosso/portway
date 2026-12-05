@@ -170,6 +170,9 @@ public static class EndpointSummaryHelper
         foreach (var (key, setting) in new (string, Func<EndpointDefinition, string?>)[] { ("NamespaceDisplayName", e => e.NamespaceDisplayName), ("NamespaceDescription", e => e.NamespaceDescription) })
             foreach (var (ns, values) in OpenApiTags.NamespaceConflicts(documented, setting))
                 Log.Warning("Namespace {Namespace} has conflicting {Setting} values {Values}; /docs uses {Value}. Set one value on every endpoint in the namespace", ns, key, values, values[0]);
+        foreach (var first in documented.Where(e => e.HasNamespace).DistinctBy(e => e.EffectiveNamespace, StringComparer.OrdinalIgnoreCase))
+            if (OpenApiTags.GroupTitleOwner(first, documented) is { } owner && string.Compare(first.EffectiveNamespace, owner, StringComparison.OrdinalIgnoreCase) < 0)
+                Log.Warning("Namespaces {Namespace} and {Other} have the same /docs title; /docs titles both by their path. Set a NamespaceDisplayName that no other namespace uses", first.EffectiveNamespace, owner);
 
         var proxies = proxyEndpointMap.Where(e => e.Value.Type != "Composite").ToDictionary(e => e.Key, e => e.Value);
         var composites = proxyEndpointMap.Where(e => e.Value.Type == "Composite").ToDictionary(e => e.Key, e => e.Value);

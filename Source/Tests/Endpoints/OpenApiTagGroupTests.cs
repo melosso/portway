@@ -177,6 +177,39 @@ public class OpenApiTagGroupTests
     }
 
     [Fact]
+    public async Task NamespacesSharingATitle_AreTitledByTheirPath()
+    {
+        var renamed = new EndpointDefinition { Namespace = "Finances", NamespaceDisplayName = "Finance", FolderName = "FinancialEntries" };
+        var original = new EndpointDefinition { Namespace = "Finance", FolderName = "OutstandingItems" };
+        var nested = new EndpointDefinition { Namespace = "Sales/Finance", FolderName = "Invoices" };
+
+        var document = await DeclareAsync(Settings(), renamed, original, nested);
+
+        Assert.Equal("Finances", Tag(document, "ns:Finances").Summary);
+        Assert.Equal("Finance", Tag(document, "ns:Finance").Summary);
+        Assert.Equal("Finance", Tag(document, "ns:Sales/Finance").Summary);
+    }
+
+    [Fact]
+    public void GroupTitleOwner_ReturnsTheOtherNamespaceWithTheSameTitle()
+    {
+        EndpointDefinition[] loaded =
+        [
+            new() { Namespace = "Finance", NamespaceDisplayName = "Finance", FolderName = "OutstandingItems" },
+            new() { Namespace = "Finances", NamespaceDisplayName = "Finances", FolderName = "Ledger" },
+            new() { Namespace = "Sales/Finance", FolderName = "Invoices" },
+            new() { Namespace = "Archive", NamespaceDisplayName = "Finance", FolderName = "Old", Hidden = true }
+        ];
+
+        Assert.Equal("Finance", OpenApiTags.GroupTitleOwner(new() { Namespace = "Finances", NamespaceDisplayName = "Finance", FolderName = "FinancialEntries" }, loaded));
+        Assert.Equal("Finance", OpenApiTags.GroupTitleOwner(new() { Namespace = "Billing", NamespaceDisplayName = "finance", FolderName = "Runs" }, loaded));
+        Assert.Null(OpenApiTags.GroupTitleOwner(new() { Namespace = "Finances", NamespaceDisplayName = "Finances", FolderName = "FinancialEntries" }, loaded));
+        Assert.Null(OpenApiTags.GroupTitleOwner(new() { Namespace = "Finance", NamespaceDisplayName = "Finance", FolderName = "Payments" }, loaded));
+        Assert.Null(OpenApiTags.GroupTitleOwner(new() { Namespace = "Archive", NamespaceDisplayName = "Archive", FolderName = "New" }, loaded));
+        Assert.Null(OpenApiTags.GroupTitleOwner(new() { Namespace = "Hr/Finance", FolderName = "Payroll" }, loaded));
+    }
+
+    [Fact]
     public async Task ConflictingNamespaceDescriptions_ResolveTheSameInAnyOrder()
     {
         var zeta = new EndpointDefinition { Namespace = "CRM", NamespaceDescription = "Zeta", FolderName = "Accounts" };

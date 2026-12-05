@@ -1415,6 +1415,54 @@ public class WebUiSecurityTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(ok, TestContext.Current.CancellationToken)).StatusCode);
     }
 
+    // two namespaces with one /docs title are refused on save and on rename
+    [Fact]
+    public async Task Console_RefusesANamespaceTitleOfAnotherNamespace()
+    {
+        var root = Path.Combine(Directory.GetCurrentDirectory(), "endpoints", "Static");
+        string[] folders = ["UiLedger", "UiLedgers", "UiBooks", "UiJournal"];
+        object Entity(string label) => new { content = new { ContentType = "application/json", ContentFile = "content.json", NamespaceDisplayName = label } };
+        foreach (var (folder, name) in new[] { ("UiLedger", "Items"), ("UiLedgers", "Items"), ("UiBooks", "Entries"), ("UiJournal", "Lines") })
+        {
+            Directory.CreateDirectory(Path.Combine(root, folder, name));
+            await File.WriteAllTextAsync(Path.Combine(root, folder, name, "content.json"), "[]", TestContext.Current.CancellationToken);
+        }
+        try
+        {
+            var client = CreateClient();
+            var (authCookie, csrfCookie) = await LoginAsync(client);
+            async Task<HttpResponseMessage> Send(HttpMethod method, string url, object? body = null) =>
+                await client.SendAsync(AuthedRequest(method, url, authCookie, csrfCookie, body), TestContext.Current.CancellationToken);
+
+            Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Put, "/_/api/endpoints/static/UiLedger/Items", Entity("Ledger"))).StatusCode);
+
+            var clash = await Send(HttpMethod.Put, "/_/api/endpoints/static/UiLedgers/Items", Entity("ledger"));
+            Assert.Equal(HttpStatusCode.BadRequest, clash.StatusCode);
+            Assert.Contains("same /docs title as namespace UiLedger", await clash.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+
+            Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Put, "/_/api/endpoints/static/UiBooks/Entries", Entity("Ledger books"))).StatusCode);
+            var moved = await Send(new HttpMethod("PATCH"), "/_/api/endpoints/static/UiBooks/Entries", new { new_name = "UiBooksArchive/Entries" });
+            Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
+
+            await File.WriteAllTextAsync(Path.Combine(root, "UiJournal", "Lines", "entity.json"), """{ "ContentType": "application/json", "ContentFile": "content.json", "NamespaceDisplayName": "Journal" }""", TestContext.Current.CancellationToken);
+            Directory.CreateDirectory(Path.Combine(root, "UiLedger", "Lines"));
+            await File.WriteAllTextAsync(Path.Combine(root, "UiLedger", "Lines", "content.json"), "[]", TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(Path.Combine(root, "UiLedger", "Lines", "entity.json"), """{ "ContentType": "application/json", "ContentFile": "content.json", "NamespaceDisplayName": "Ledger" }""", TestContext.Current.CancellationToken);
+            EndpointHandler.ReloadAllEndpoints();
+
+            var renamed = await Send(new HttpMethod("PATCH"), "/_/api/endpoints/static/UiLedger/Lines", new { new_name = "UiLedgers/Lines" });
+            Assert.Equal(HttpStatusCode.Conflict, renamed.StatusCode);
+            Assert.True(File.Exists(Path.Combine(root, "UiLedger", "Lines", "entity.json")));
+        }
+        finally
+        {
+            foreach (var folder in folders.Append("UiBooksArchive"))
+                if (Directory.Exists(Path.Combine(root, folder)))
+                    Directory.Delete(Path.Combine(root, folder), recursive: true);
+            EndpointHandler.ReloadAllEndpoints();
+        }
+    }
+
     // console version management: next version, guarded delete and rename, scope field in the list
     [Fact]
     public async Task Console_ManagesEndpointVersions()
