@@ -150,6 +150,18 @@ public sealed class ProxyCredentialForwardingTests : ApiTestBase, IDisposable
     }
 
     [Fact]
+    public void HmacV2_NamesSignatureAndTimestamp()
+    {
+        var names = new AuthenticationSettings
+        {
+            Enabled = true,
+            Methods = [new AuthenticationMethod { Type = "HMACv2", Name = "X-Signature" }]
+        }.CredentialNames();
+
+        Assert.Equal(["X-Signature", "X-Timestamp"], names.Headers.Order());
+    }
+
+    [Fact]
     public async Task DebugLog_ContainsNoQueryValue()
     {
         var sink = new CollectingSink();

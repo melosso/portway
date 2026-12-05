@@ -32,7 +32,7 @@ public sealed class AuthenticationSettings
                 case "apikey":
                     names.Headers.Add(method.Name);
                     break;
-                case "hmac":
+                case "hmac" or "hmacv2":
                     names.Headers.Add(method.Name.Split('|')[0]);
                     names.Headers.Add("X-Timestamp");
                     break;

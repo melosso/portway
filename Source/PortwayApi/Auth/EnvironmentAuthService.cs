@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Claims;
 using System.Text;
 using Microsoft.IdentityModel.Tokens;
@@ -53,7 +54,8 @@ public sealed class EnvironmentAuthService
                     "basic" => ValidateBasicAuth(context, method),
                     "bearer" => ValidateBearerToken(context, method),
                     "jwt" => await ValidateJwtTokenAsync(context, method),
-                    "hmac" => await ValidateHmacAsync(context, method),
+                    "hmac" => await ValidateHmacAsync(context, method, signsQuery: false),
+                    "hmacv2" => await ValidateHmacAsync(context, method, signsQuery: true),
                     _ => false
                 };
 
@@ -236,43 +238,64 @@ public sealed class EnvironmentAuthService
         return false;
     }
 
-    private async Task<bool> ValidateHmacAsync(HttpContext context, AuthenticationMethod method)
-    {
-        // HMAC over Method + Path + Timestamp + Body from X-Signature and X-Timestamp
+    private static readonly TimeSpan HmacTolerance = TimeSpan.FromMinutes(5);
+    private static readonly ConcurrentDictionary<string, DateTimeOffset> SpentSignatures = new(StringComparer.Ordinal);
+    private static long _nextSweepTicks;
 
-        string? signature = context.Request.Headers[method.Name.Split('|')[0]]; // Default "X-Signature"
+    private async Task<bool> ValidateHmacAsync(HttpContext context, AuthenticationMethod method, bool signsQuery)
+    {
+        string? signature = context.Request.Headers[method.Name.Split('|')[0]];
         string? timestamp = context.Request.Headers.TryGetValue("X-Timestamp", out var ts) ? ts.ToString() : null;
 
         if (string.IsNullOrEmpty(signature) || string.IsNullOrEmpty(timestamp) || string.IsNullOrEmpty(method.Secret))
             return false;
 
-        // Verify timestamp is recent (e.g., within 5 minutes)
         if (!long.TryParse(timestamp, out long tsSeconds)) return false;
-        var requestTime = DateTimeOffset.FromUnixTimeSeconds(tsSeconds);
-        if (Math.Abs((DateTimeOffset.UtcNow - requestTime).TotalMinutes) > 5)
+        var now = DateTimeOffset.UtcNow;
+        DateTimeOffset requestTime;
+        try { requestTime = DateTimeOffset.FromUnixTimeSeconds(tsSeconds); }
+        catch (ArgumentOutOfRangeException) { return false; }
+        if ((now - requestTime).Duration() > HmacTolerance)
             return false;
 
         try
         {
-            // Read body
             context.Request.EnableBuffering();
             using var reader = new StreamReader(context.Request.Body, Encoding.UTF8, true, 1024, true);
             var body = await reader.ReadToEndAsync();
             context.Request.Body.Position = 0;
 
-            var rawData = $"{context.Request.Method}{context.Request.Path}{timestamp}{body}";
-            var keyBytes = Encoding.UTF8.GetBytes(method.Secret);
-            var dataBytes = Encoding.UTF8.GetBytes(rawData);
+            var rawData = signsQuery
+                ? $"{context.Request.Method}\n{context.Request.Path}{context.Request.QueryString}\n{timestamp}\n{body}"
+                : $"{context.Request.Method}{context.Request.Path}{timestamp}{body}";
 
-            using var hmac = new HMACSHA256(keyBytes);
-            var hashBytes = hmac.ComputeHash(dataBytes);
-            var expectedSignature = Convert.ToHexString(hashBytes).ToLowerInvariant();
+            using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(method.Secret));
+            var expectedSignature = Convert.ToHexString(hmac.ComputeHash(Encoding.UTF8.GetBytes(rawData))).ToLowerInvariant();
 
-            return SecureEquals(signature.ToLowerInvariant(), expectedSignature);
+            if (!SecureEquals(signature.ToLowerInvariant(), expectedSignature))
+                return false;
+
+            return !signsQuery || Spend(expectedSignature, requestTime + HmacTolerance, now);
         }
         catch
         {
             return false;
         }
+    }
+
+    // accepts each signature once within the timestamp tolerance
+    private static bool Spend(string signature, DateTimeOffset expires, DateTimeOffset now)
+    {
+        var sweepAt = Interlocked.Read(ref _nextSweepTicks);
+        if (now.UtcTicks >= sweepAt && Interlocked.CompareExchange(ref _nextSweepTicks, now.AddMinutes(1).UtcTicks, sweepAt) == sweepAt)
+        {
+            foreach (var (key, expiry) in SpentSignatures)
+            {
+                if (expiry < now)
+                    SpentSignatures.TryRemove(key, out _);
+            }
+        }
+
+        return SpentSignatures.TryAdd(signature, expires);
     }
 }
