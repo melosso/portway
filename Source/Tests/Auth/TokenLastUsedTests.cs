@@ -75,4 +75,23 @@ public sealed class TokenLastUsedTests : IAsyncLifetime
         var stored = await _db.Tokens.AsNoTracking().SingleAsync(t => t.Username == username, TestContext.Current.CancellationToken);
         Assert.Null(stored.LastUsedAt);
     }
+
+    [Theory]
+    [InlineData(5, false)]
+    [InlineData(60, true)]
+    public async Task CacheMissRecordsLastUseOncePerWindow(int secondsAgo, bool expectWrite)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var username = $"t-{Guid.NewGuid():N}";
+        var token = await _tokens.GenerateTokenAsync(username, ct: ct);
+        await _tokens.GetTokenDetailsByTokenAsync(token);
+        var previous = DateTime.UtcNow.AddSeconds(-secondsAgo);
+        await _db.Tokens.Where(t => t.Username == username).ExecuteUpdateAsync(s => s.SetProperty(t => t.LastUsedAt, previous), ct);
+
+        // a second instance with an empty cache simulates a concurrent cache miss
+        await new TokenService(_db, new TokenVerificationCache(new MemoryCache(new MemoryCacheOptions()))).GetTokenDetailsByTokenAsync(token);
+
+        var stored = await _db.Tokens.AsNoTracking().SingleAsync(t => t.Username == username, ct);
+        Assert.Equal(expectWrite, Math.Abs((stored.LastUsedAt!.Value - previous).TotalMilliseconds) > 1);
+    }
 }
