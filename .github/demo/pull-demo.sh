@@ -59,6 +59,7 @@ fi
 
 # Substitute the key into docker-compose.yml
 sed -i "s|PORTWAY_ENCRYPTION_KEY=.*|PORTWAY_ENCRYPTION_KEY=$RANDOM_KEY|" docker-compose.yml
+rm -rf keys/*
 
 # Optional: Prompt for domain or leave as default
 echo "Portway is configured for: https://portway-demo.melosso.com (console, 127.0.0.1:8081) and https://portway-demo-api.melosso.com (API, 127.0.0.1:8080)"
