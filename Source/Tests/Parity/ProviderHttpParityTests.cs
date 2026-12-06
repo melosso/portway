@@ -99,6 +99,7 @@ public abstract class ProviderHttpParityTests<TFixture> : ApiTestBase, IDisposab
         _mockSqlMetadataService.Object.InitializeAsync(
             EndpointHandler.GetSqlEndpoints().Where(e => e.Key.StartsWith(_namespace + "/", StringComparison.Ordinal)).ToDictionary(),
             _testEnvironmentSettings, _ => Task.FromResult(fixture.ConnectionString), CancellationToken.None).GetAwaiter().GetResult();
+        _mockSqlMetadataService.Object.RefreshAsync(CancellationToken.None).GetAwaiter().GetResult();
 
         var converter = new ODataToSqlConverter([new MsSqlProvider(), new PostgreSqlProvider(), new MySqlProvider(), new SqliteProvider()]);
         _mockODataToSqlConverter
