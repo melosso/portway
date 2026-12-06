@@ -41,7 +41,16 @@ internal static class TestEncryptionKeySetup
 public sealed class ApiHostFixture : IDisposable
 {
     public Mock<IEnvironmentSettingsProvider> EnvironmentSettingsProvider { get; } = new();
-    public Mock<UrlValidator> UrlValidator { get; } = new(MockBehavior.Loose, "path");
+    private static readonly string UrlPolicyPath = WriteUrlPolicy();
+
+    private static string WriteUrlPolicy()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"portway_test_{Guid.NewGuid():N}_url_policy.json");
+        File.WriteAllText(path, "{}");
+        return path;
+    }
+
+    public Mock<UrlValidator> UrlValidator { get; } = new(MockBehavior.Loose, UrlPolicyPath);
     public Mock<IODataToSqlConverter> ODataToSqlConverter { get; } = new();
     public Mock<TokenService> TokenService { get; } = new((AuthDbContext)null!, (ITokenVerificationCache)null!);
     public TestEnvironmentSettings EnvironmentSettings { get; } = new();

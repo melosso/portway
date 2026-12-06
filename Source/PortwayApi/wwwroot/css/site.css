@@ -3479,7 +3479,9 @@ th.sortable.sort-desc .sort-icon {
     min-width: 0;
 }
 .secret-name,
-.secret-name-input {
+.secret-name-input,
+.input-mono,
+.input-secret {
     font-family: var(--font-mono);
     font-size: 0.8rem;
 }

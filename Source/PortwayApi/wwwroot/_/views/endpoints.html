@@ -728,7 +728,7 @@ function readBadges() {
 }
 
 function fieldText(id, label, value, placeholder = '', opts = {}) {
-  const { type = 'text', required = false, min, max, hint } = opts;
+  const { type = 'text', required = false, min, max, hint, mono = false } = opts;
   const attrs = [
     required ? 'aria-required="true"' : '',
     min != null ? `min="${min}"` : '',
@@ -738,7 +738,7 @@ function fieldText(id, label, value, placeholder = '', opts = {}) {
   ].filter(Boolean).join(' ');
   return `<div class="field">
     <label class="field-label" for="${id}">${label}${required ? '<span class="field-required" aria-hidden="true">*</span>' : ''}</label>
-    <input type="${type}" class="input" id="${id}" value="${esc(value ?? '')}" placeholder="${esc(placeholder)}" ${attrs} data-on="input:markDirty">
+    <input type="${type}" class="input${mono ? ' input-mono' : ''}" id="${id}" value="${esc(value ?? '')}" placeholder="${esc(placeholder)}" ${attrs} data-on="input:markDirty">
     ${hint ? `<div class="field-help" id="${id}-hint">${esc(hint)}</div>` : ''}
   </div>`;
 }
@@ -857,8 +857,8 @@ function readDocumentation(c) {
 
 function kvRow(k = '', v = '', keyLabel = 'Key', valueLabel = 'Value') {
   return `<div class="ep-kv-row">
-    <input type="text" class="input" placeholder="${esc(keyLabel)}" aria-label="${esc(keyLabel)}" value="${esc(k)}" data-on="input:markDirty">
-    <input type="text" class="input" placeholder="${esc(valueLabel)}" aria-label="${esc(valueLabel)}" value="${esc(v)}" data-on="input:markDirty">
+    <input type="text" class="input input-mono" placeholder="${esc(keyLabel)}" aria-label="${esc(keyLabel)}" value="${esc(k)}" data-on="input:markDirty">
+    <input type="text" class="input input-mono" placeholder="${esc(valueLabel)}" aria-label="${esc(valueLabel)}" value="${esc(v)}" data-on="input:markDirty">
     <button type="button" class="btn btn-ghost btn-icon" data-on="click:removeClosest click:markDirty" data-args='[{"ref":"this"}, ".ep-kv-row"]' title="Remove">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
     </button>
@@ -921,7 +921,7 @@ function fieldColumns(id, label, arr, addLabel = 'Add column', placeholder = 'Co
 
 function colRow(val = '', placeholder = 'ColumnName', label = 'Value') {
   return `<div class="ep-col-row">
-    <input type="text" class="input" placeholder="${esc(placeholder)}" value="${esc(val)}" aria-label="${esc(label)}" spellcheck="false" data-on="input:markDirty">
+    <input type="text" class="input input-mono" placeholder="${esc(placeholder)}" value="${esc(val)}" aria-label="${esc(label)}" spellcheck="false" data-on="input:markDirty">
     <button type="button" class="btn btn-ghost btn-icon" data-on="click:removeClosest click:markDirty" data-args='[{"ref":"this"}, ".ep-col-row"]' title="Remove" aria-label="Remove ${esc(label)} ${esc(val)}">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
     </button>
@@ -1054,15 +1054,15 @@ function renderSqlForm(c) {
     <div class="card">
       <div class="card-header"><h2 class="card-title">Database Object</h2></div>
       ${fieldRow(
-        fieldText('objectName', 'Object Name', c.DatabaseObjectName ?? '', 'e.g. Items', { required: true }),
-        fieldText('schema', 'Schema', c.DatabaseSchema ?? '', 'dbo', { hint: 'Empty uses the provider default schema' }))}
+        fieldText('objectName', 'Object Name', c.DatabaseObjectName ?? '', 'e.g. Items', { mono: true, required: true }),
+        fieldText('schema', 'Schema', c.DatabaseSchema ?? '', 'dbo', { mono: true, hint: 'Empty uses the provider default schema' }))}
       ${fieldRow(
         fieldSelect('objectType', 'Type', c.DatabaseObjectType ?? 'Table', ['Table','View','StoredProcedure','TableValuedFunction'], 'sqlShapeChanged'),
-        fieldText('primaryKey', 'Primary Key', c.PrimaryKey ?? '', 'e.g. ItemId'))}
+        fieldText('primaryKey', 'Primary Key', c.PrimaryKey ?? '', 'e.g. ItemId', { mono: true }))}
       <div class="sql-writes">
         ${fieldRow(
           fieldSelect('writeMode', 'Write mode', writeModeOf(c), ['Procedure', 'Table'], 'sqlShapeChanged'),
-          `<div class="sql-only-procedure">${fieldText('procedure', 'Procedure', c.Procedure ?? '', 'e.g. dbo.SaveItem')}</div>`)}
+          `<div class="sql-only-procedure">${fieldText('procedure', 'Procedure', c.Procedure ?? '', 'e.g. dbo.SaveItem', { mono: true })}</div>`)}
         <div class="field-help sql-only-table-writes">Table writes use Primary Key and Allowed Columns.</div>
       </div>
       ${fieldColumns('allowedCols', 'Allowed Columns', c.AllowedColumns, 'Add column', 'Column or Column;Alias')}
@@ -1099,7 +1099,7 @@ function renderProxyForm(c) {
   return `
     <div class="card">
       <div class="card-header"><h2 class="card-title">Target</h2></div>
-      ${fieldText('url', 'URL', c.Url ?? '', 'https://erp.internal/api/items', { required: true, hint: 'Checked against the network access policy on every call' })}
+      ${fieldText('url', 'URL', c.Url ?? '', 'https://erp.internal/api/items', { mono: true, required: true, hint: 'Checked against the network access policy on every call' })}
       ${fieldToggle('supportsOData', 'Supports OData queries', c.SupportsOData ?? false)}
       ${fieldToggle('forwardAuthorization', 'Forward Authorization header', c.ForwardAuthorization ?? false)}
       ${fieldColumns('maskFields', 'Masked response fields', c.ResponseTransforms?.Mask, 'Add field', 'e.g. email')}
@@ -1121,9 +1121,9 @@ function renderProxyForm(c) {
         fieldJson('deletePatterns', 'Delete Patterns (JSON)' + fieldExampleIcon('deletePatternsExample'), c.DeletePatterns?.length ? c.DeletePatterns : null, '120px'))}
     ${accordion('Custom Properties', `
       ${fieldRow(
-        fieldText('cpContentType', 'Content-Type', cp.ContentType ?? '', 'e.g. application/json'),
-        fieldText('cpHttpMethodTranslation', 'Method Translation', cp.HttpMethodTranslation ?? '', 'e.g. PUT:MERGE'),
-        fieldText('cpHttpMethodAppendHeaders', 'Method Append Headers', cp.HttpMethodAppendHeaders ?? '', 'e.g. X-HTTP-Method'))}
+        fieldText('cpContentType', 'Content-Type', cp.ContentType ?? '', 'e.g. application/json', { mono: true }),
+        fieldText('cpHttpMethodTranslation', 'Method Translation', cp.HttpMethodTranslation ?? '', 'e.g. PUT:MERGE', { mono: true }),
+        fieldText('cpHttpMethodAppendHeaders', 'Method Append Headers', cp.HttpMethodAppendHeaders ?? '', 'e.g. X-HTTP-Method', { mono: true }))}
     `, hasCp)}
     ${fieldDocumentation(c)}`;
 }
@@ -1134,7 +1134,7 @@ function renderCompositeForm(c) {
   return `
     <div class="card">
       <div class="card-header"><h2 class="card-title">Target</h2></div>
-      ${fieldText('url', 'URL', c.Url ?? '', 'https://erp.internal/api', { required: true, hint: 'Base URL of the upstream the steps call' })}
+      ${fieldText('url', 'URL', c.Url ?? '', 'https://erp.internal/api', { mono: true, required: true, hint: 'Base URL of the upstream the steps call' })}
     </div>
     <div class="card">
       <div class="card-header"><h2 class="card-title">Access</h2></div>
@@ -1164,8 +1164,8 @@ function renderFileForm(c) {
       <div class="card-header"><h2 class="card-title">Storage</h2></div>
       ${fieldSelect('storageType', 'Storage Type', c.StorageType ?? 'Local', ['Local','AzureBlob','S3'])}
       ${fieldRow(
-        fieldText('baseDirectory', 'Base Directory', c.BaseDirectory ?? '', 'e.g. files/documents', { required: true }),
-        fieldText('allowedExtensions', 'Allowed Extensions', (c.AllowedExtensions ?? []).join(', '), '.pdf, .png', { hint: 'Comma separated. If empty: the global file storage list applies.' }))}
+        fieldText('baseDirectory', 'Base Directory', c.BaseDirectory ?? '', 'e.g. files/documents', { mono: true, required: true }),
+        fieldText('allowedExtensions', 'Allowed Extensions', (c.AllowedExtensions ?? []).join(', '), '.pdf, .png', { mono: true, hint: 'Comma separated. If empty: the global file storage list applies.' }))}
       ${fieldFileTenancy(c.Tenancy)}
     </div>
     <div class="card">
@@ -1188,8 +1188,8 @@ function renderStaticForm(c) {
     <div class="card">
       <div class="card-header"><h2 class="card-title">Content</h2></div>
       ${fieldRow(
-        fieldText('contentFile', 'Content File', c.ContentFile ?? '', 'e.g. data.json', { required: true, hint: 'File in the endpoint folder' }),
-        fieldText('contentType', 'Content-Type', c.ContentType ?? 'application/json', 'application/json', { required: true }))}
+        fieldText('contentFile', 'Content File', c.ContentFile ?? '', 'e.g. data.json', { mono: true, required: true, hint: 'File in the endpoint folder' }),
+        fieldText('contentType', 'Content-Type', c.ContentType ?? 'application/json', 'application/json', { mono: true, required: true }))}
       ${fieldToggle('enableFiltering', 'Enable OData Filtering', c.EnableFiltering ?? false)}
     </div>
     <div class="card">
@@ -1223,8 +1223,8 @@ function renderWebhookForm(c) {
     <div class="card">
       <div class="card-header"><h2 class="card-title">Storage</h2></div>
       ${fieldRow(
-        fieldText('objectName', 'Object Name', c.DatabaseObjectName ?? '', 'WebhookData', { required: true, hint: 'Table that receives each delivery' }),
-        fieldText('schema', 'Schema', c.DatabaseSchema ?? '', 'dbo', { hint: 'Empty uses the provider default schema' }))}
+        fieldText('objectName', 'Object Name', c.DatabaseObjectName ?? '', 'WebhookData', { mono: true, required: true, hint: 'Table that receives each delivery' }),
+        fieldText('schema', 'Schema', c.DatabaseSchema ?? '', 'dbo', { mono: true, hint: 'Empty uses the provider default schema' }))}
     </div>
     <div class="card">
       <div class="card-header"><h2 class="card-title">Access</h2></div>
@@ -1295,7 +1295,7 @@ function verifyRow(id, v) {
   const mode = v.Scheme ? (WEBHOOK_MODES.find(m => m.toLowerCase() === v.Scheme.toLowerCase()) ?? v.Scheme) : 'None';
   const shared = mode === 'SharedSecret';
   const input = (key, label, placeholder, value, extra = '') => `<label class="wh-field"><span>${esc(label)}</span>
-      <input type="${key === 'ToleranceSeconds' ? 'number' : 'text'}" class="input" data-key="${key}" value="${esc(value ?? '')}" placeholder="${esc(placeholder)}" spellcheck="false" ${extra} data-on="input:markDirty"></label>`;
+      <input type="${key === 'ToleranceSeconds' ? 'number' : 'text'}" class="input input-mono" data-key="${key}" value="${esc(value ?? '')}" placeholder="${esc(placeholder)}" spellcheck="false" ${extra} data-on="input:markDirty"></label>`;
   const select = (key, label, options) => `<label class="wh-field"><span>${esc(label)}</span>
       <select class="input" data-key="${key}" data-on="change:markDirty">${options.map(o => `<option ${(v[key] ?? options[0]) === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
   const secret = (key, label) => `<label class="wh-field"><span>${esc(label)}</span>
@@ -1977,8 +1977,8 @@ function renderCreateForm() {
     case 'sql':
       html += `<div class="card">
         <div class="card-header"><h2 class="card-title">Database Object</h2></div>
-        ${fieldText('createObjectName', 'Object Name', '', 'e.g. Items', { required: true })}
-        ${fieldText('createSchema', 'Schema', '', 'dbo', { hint: 'Empty uses the provider default schema' })}
+        ${fieldText('createObjectName', 'Object Name', '', 'e.g. Items', { mono: true, required: true })}
+        ${fieldText('createSchema', 'Schema', '', 'dbo', { mono: true, hint: 'Empty uses the provider default schema' })}
         ${fieldSelect('createObjectType', 'Type', 'Table', ['Table','View','StoredProcedure','TableValuedFunction'])}
       </div>
       ${access(true)}`;
@@ -1986,14 +1986,14 @@ function renderCreateForm() {
     case 'proxy':
       html += `<div class="card">
         <div class="card-header"><h2 class="card-title">Target</h2></div>
-        ${fieldText('createUrl', 'URL', '', 'https://erp.internal/api/items', { required: true, hint: 'Checked against the network access policy on every call' })}
+        ${fieldText('createUrl', 'URL', '', 'https://erp.internal/api/items', { mono: true, required: true, hint: 'Checked against the network access policy on every call' })}
       </div>
       ${access(true)}`;
       break;
     case 'composite':
       html += `<div class="card">
         <div class="card-header"><h2 class="card-title">Target</h2></div>
-        ${fieldText('createUrl', 'URL', '', 'https://erp.internal/api', { required: true, hint: 'Base URL of the upstream the steps call' })}
+        ${fieldText('createUrl', 'URL', '', 'https://erp.internal/api', { mono: true, required: true, hint: 'Base URL of the upstream the steps call' })}
       </div>
       ${access(true)}
       <div class="card">
@@ -2006,16 +2006,16 @@ function renderCreateForm() {
       html += `<div class="card">
         <div class="card-header"><h2 class="card-title">Storage</h2></div>
         ${fieldSelect('createStorageType', 'Storage Type', 'Local', ['Local','AzureBlob','S3'])}
-        ${fieldText('createBaseDir', 'Base Directory', '', 'e.g. files/documents', { required: true })}
-        ${fieldText('createExtensions', 'Allowed Extensions', '', '.pdf, .png', { hint: 'Comma separated. If empty: the global file storage list applies.' })}
+        ${fieldText('createBaseDir', 'Base Directory', '', 'e.g. files/documents', { mono: true, required: true })}
+        ${fieldText('createExtensions', 'Allowed Extensions', '', '.pdf, .png', { mono: true, hint: 'Comma separated. If empty: the global file storage list applies.' })}
       </div>
       ${access(false)}`;
       break;
     case 'static':
       html += `<div class="card">
         <div class="card-header"><h2 class="card-title">Content</h2></div>
-        ${fieldText('createContentFile', 'Content File', '', 'e.g. data.json', { required: true, hint: 'File in the endpoint folder' })}
-        ${fieldText('createContentType', 'Content-Type', '', 'application/json')}
+        ${fieldText('createContentFile', 'Content File', '', 'e.g. data.json', { mono: true, required: true, hint: 'File in the endpoint folder' })}
+        ${fieldText('createContentType', 'Content-Type', '', 'application/json', { mono: true })}
         ${fieldToggle('createEnableFiltering', 'Enable OData Filtering', false)}
       </div>
       ${access(false)}`;
@@ -2039,8 +2039,8 @@ function renderCreateForm() {
       </div>
       <div class="card">
         <div class="card-header"><h2 class="card-title">Storage</h2></div>
-        ${fieldText('createObjectName', 'Object Name', '', 'WebhookData', { hint: 'Table that receives each delivery. Empty uses WebhookData.' })}
-        ${fieldText('createSchema', 'Schema', '', 'dbo', { hint: 'Empty uses the provider default schema' })}
+        ${fieldText('createObjectName', 'Object Name', '', 'WebhookData', { mono: true, hint: 'Table that receives each delivery. Empty uses WebhookData.' })}
+        ${fieldText('createSchema', 'Schema', '', 'dbo', { mono: true, hint: 'Empty uses the provider default schema' })}
       </div>
       <div class="card">
         <div class="card-header"><h2 class="card-title">Access</h2></div>

@@ -13,10 +13,11 @@ public sealed class ProxyCacheKeyTests : ApiTestBase, IDisposable
     private const string Env = "500";
     private const int UpstreamPort = 8027;
     private static readonly string Dir = Path.Combine("endpoints", "Proxy", "CacheKeyTest");
-    private readonly UpstreamCapture _upstream = new(UpstreamPort);
+    private readonly UpstreamCapture _upstream;
 
     public ProxyCacheKeyTests()
     {
+        _upstream = new UpstreamCapture(UpstreamPort);
         SetAllowedEnvironments(Env);
         Directory.CreateDirectory(Path.Combine(Dir, "Accounts"));
         File.WriteAllText(Path.Combine(Dir, "Accounts", "entity.json"), System.Text.Json.JsonSerializer.Serialize(new
