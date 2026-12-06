@@ -30,8 +30,9 @@ fi
 echo "Stopping Portway Demo..."
 docker compose down
 
-echo "Cleaning up generated logs and tokens..."
+echo "Cleaning up generated logs, tokens and keys..."
 rm -f log/* tokens/*
+rm -rf keys/*
 
 echo "Refreshing docker-compose.yml and nginx.conf, keeping the encryption key..."
 KEY_LINE="$(grep -o 'PORTWAY_ENCRYPTION_KEY=.*' docker-compose.yml)"
