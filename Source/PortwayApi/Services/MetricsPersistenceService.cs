@@ -17,7 +17,6 @@ public sealed class MetricsPersistenceService : BackgroundService
     private sealed record MetricRow(string Timestamp, long StatusCode, string Method, string? Source, string? Endpoint,
         string? Environment, string? Version, long? DurationMs);
 
-    private const int BatchSize = 50;
     private static readonly TimeSpan FlushInterval = TimeSpan.FromSeconds(2);
     private const int PruneEveryNFlushes = 200;
 
@@ -134,18 +133,20 @@ public sealed class MetricsPersistenceService : BackgroundService
     private async Task ProcessChannelAsync(CancellationToken ct)
     {
         var reader = _metrics.PersistenceChannel.Reader;
-        var batch = new List<MetricsService.RequestEntry>(BatchSize);
+        var batch = new List<MetricsService.RequestEntry>();
         int flushCount = 0;
 
         while (!ct.IsCancellationRequested)
         {
-            using var timeoutCts = new CancellationTokenSource(FlushInterval);
-            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(timeoutCts.Token, ct);
+            // one commit per flush interval regardless of request rate, StopAsync writes the remainder
+            try
+            {
+                await reader.WaitToReadAsync(ct);
+                await Task.Delay(FlushInterval, ct);
+            }
+            catch (OperationCanceledException) { break; }
 
-            try { await reader.WaitToReadAsync(linkedCts.Token); }
-            catch (OperationCanceledException) { if (ct.IsCancellationRequested) break; }
-
-            while (batch.Count < BatchSize && reader.TryRead(out var entry))
+            while (reader.TryRead(out var entry))
                 batch.Add(entry);
 
             if (batch.Count == 0) continue;

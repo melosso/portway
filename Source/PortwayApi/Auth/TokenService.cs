@@ -219,17 +219,22 @@ public class TokenService
         return null;
     }
 
+    private static readonly TimeSpan LastUseResolution = TimeSpan.FromSeconds(10);
+
     /// <summary>
     /// Stores the verification time and backfills TokenLookup; runs only on a cache miss, so at most once per token per cache window
     /// </summary>
     private async Task RecordLastUseAsync(AuthToken token, string lookup)
     {
         var now = DateTime.UtcNow;
+        var recent = now - LastUseResolution;
         try
         {
-            await _dbContext.Tokens
-                .Where(t => t.Id == token.Id)
+            // concurrent cache misses for one token match no row after the first update and write nothing
+            var updated = await _dbContext.Tokens
+                .Where(t => t.Id == token.Id && (t.TokenLookup == null || t.LastUsedAt == null || t.LastUsedAt < recent))
                 .ExecuteUpdateAsync(s => s.SetProperty(t => t.LastUsedAt, now).SetProperty(t => t.TokenLookup, lookup));
+            if (updated == 0) return;
             token.LastUsedAt = now;
             token.TokenLookup = lookup;
         }

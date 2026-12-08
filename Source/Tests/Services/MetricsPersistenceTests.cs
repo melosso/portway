@@ -43,4 +43,37 @@ public class MetricsPersistenceTests : IDisposable
 
         Assert.Equal(3, metrics.GetHealth(TimeSpan.FromHours(1), new HealthFilter()).Summary.Total);
     }
+
+    [Fact]
+    public async Task QueuedRequests_PersistInOneCommit()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var setup = new MetricsPersistenceService(new MetricsService(), _dbPath);
+        await setup.StartAsync(ct);
+        await setup.StopAsync(ct);
+
+        await using var observer = new SqliteConnection($"Data Source={_dbPath}");
+        await observer.OpenAsync(ct);
+        long Scalar(string sql) { using var cmd = observer.CreateCommand(); cmd.CommandText = sql; return (long)cmd.ExecuteScalar()!; }
+        var commitsBefore = FileChangeCounter();
+
+        var metrics = new MetricsService();
+        for (var i = 0; i < 120; i++)
+            metrics.Record(200, "GET", endpoint: "Orders");
+        var service = new MetricsPersistenceService(metrics, _dbPath);
+        await service.StartAsync(ct);
+        Assert.True(await Poll.UntilAsync(() => Scalar("SELECT COUNT(*) FROM RequestMetrics") == 120, TimeSpan.FromSeconds(10), ct));
+        await service.StopAsync(ct);
+
+        Assert.Equal(1u, FileChangeCounter() - commitsBefore);
+    }
+
+    // header bytes 24 to 27 count commits in rollback journal mode
+    private uint FileChangeCounter()
+    {
+        using var file = new FileStream(_dbPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var header = new byte[28];
+        file.ReadExactly(header);
+        return System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(header.AsSpan(24));
+    }
 }
