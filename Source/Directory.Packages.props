@@ -7,7 +7,7 @@
     <SerilogAspNetCoreVersion>11.0.0</SerilogAspNetCoreVersion>
     <SerilogExtensionsLoggingVersion>10.0.0</SerilogExtensionsLoggingVersion>
     <SerilogSinksConsoleVersion>6.1.1</SerilogSinksConsoleVersion>
-    <SerilogSinksFileVersion>7.0.0</SerilogSinksFileVersion>
+    <SerilogSinksFileVersion>8.0.0</SerilogSinksFileVersion>
     <SerilogSettingsConfigurationVersion>11.0.0</SerilogSettingsConfigurationVersion>
     <OpenTelemetryVersion>1.21.0</OpenTelemetryVersion>
     <OpenTelemetryInstrumentationVersion>1.21.0</OpenTelemetryInstrumentationVersion>
