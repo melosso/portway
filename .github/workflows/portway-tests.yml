@@ -5,7 +5,7 @@ on:
     branches: [main, "v*"]
     paths: ["Source/**", ".github/workflows/portway-tests.yml"]
   pull_request:
-    paths: ["Source/**", ".github/workflows/portway-tests.yml"]
+    paths: ["Source/**", ".github/workflows/**", "Dockerfile"]
 
 jobs:
   test:
