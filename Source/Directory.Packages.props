@@ -15,7 +15,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Versioning -->
-    <PackageVersion Include="DiceBear.Core" Version="11.1.0" />
+    <PackageVersion Include="DiceBear.Core" Version="11.2.0" />
     <PackageVersion Include="DiceBear.Styles" Version="11.0.0" />
     <PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.25.0" />
     <PackageVersion Include="Microsoft.OpenApi" Version="3.11.1" />
