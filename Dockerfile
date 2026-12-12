@@ -3,7 +3,7 @@
 
 # Stage 1: Build the application
 # Build on the runner arch; the publish output is RID-agnostic
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0.100 AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0.101 AS build
 WORKDIR /src
 
 # Copy only project files first to leverage Docker layer caching for dependencies
