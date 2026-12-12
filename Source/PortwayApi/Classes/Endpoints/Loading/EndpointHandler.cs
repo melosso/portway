@@ -318,8 +318,9 @@ public static partial class EndpointHandler
     {
         lock (_loadLock)
         {
-            _snapshot = null;
-            Log.Information("All endpoint caches cleared, will reload on next access");
+            var current = _snapshot;
+            _snapshot = Route([.. RoutingOrder.Select((t, i) => Scan(t, current?.Scanned[i]))]);
+            Log.Information("All endpoints reloaded from disk");
         }
     }
 

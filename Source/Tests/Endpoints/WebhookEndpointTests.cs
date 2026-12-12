@@ -163,4 +163,14 @@ public sealed class WebhookEndpointTests : ApiTestBase, IDisposable
 
         Assert.True(EndpointHandler.GetSqlWebhookEndpoints().ContainsKey("Strict/Hooks"));
     }
+
+    [Fact]
+    public void FullReload_DuringPartialWebhookSave_KeepsLastValidWebhook()
+    {
+        Assert.True(EndpointHandler.GetSqlWebhookEndpoints().ContainsKey("Strict/Hooks"));
+        File.WriteAllText(Path.Combine(Dir, "Hooks", "entity.json"), "{\"DatabaseObjectName\": \"Webh");
+        EndpointHandler.ReloadAllEndpoints();
+
+        Assert.True(EndpointHandler.GetSqlWebhookEndpoints().ContainsKey("Strict/Hooks"));
+    }
 }
