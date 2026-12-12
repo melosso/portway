@@ -63,7 +63,7 @@ public sealed class RedisRateLimiterStoreTests
             await Poll.UntilAsync(async () =>
             {
                 await store.TryConsumeAsync("outage", 100, 60, ct);
-                return sink.Events.Any(e => e.Level == LogEventLevel.Information);
+                return sink.Events.Any(e => e.Level == LogEventLevel.Information && IsStoreEvent(e));
             }, TimeSpan.FromSeconds(15), ct);
         }
         finally
@@ -71,8 +71,10 @@ public sealed class RedisRateLimiterStoreTests
             Log.Logger = previous;
         }
 
-        var rateLimitEvents = sink.Events.Where(e => e.RenderMessage().Contains("rate limit", StringComparison.OrdinalIgnoreCase)).ToList();
+        var rateLimitEvents = sink.Events.Where(IsStoreEvent).ToList();
         Assert.Single(rateLimitEvents, e => e.Level == LogEventLevel.Warning);
         Assert.Single(rateLimitEvents, e => e.Level == LogEventLevel.Information);
     }
+
+    private static bool IsStoreEvent(LogEvent e) => e.RenderMessage().StartsWith("Redis rate limit", StringComparison.Ordinal);
 }
