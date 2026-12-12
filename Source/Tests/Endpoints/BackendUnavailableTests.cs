@@ -122,8 +122,7 @@ public sealed class BackendUnavailableTests : ApiTestBase, IDisposable
         Assert.DoesNotContain(events, e => e.Level >= Serilog.Events.LogEventLevel.Error || e.Exception is not null);
 
         var reference = Assert.IsType<string>(((Serilog.Events.ScalarValue)warning.Properties["TraceRef"]).Value);
-        Assert.Matches("^[0-9a-f]{8}$", reference);
-        Assert.Contains(reference, traceId);
+        Assert.Equal(traceId.StartsWith("00-", StringComparison.Ordinal) ? traceId[3..11] : traceId, reference);
     }
 
     private sealed class CollectingSink : Serilog.Core.ILogEventSink
