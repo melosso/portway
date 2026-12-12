@@ -27,7 +27,10 @@ public sealed class SettingsStartupValidationTests
 
         var sink = new CollectingSink();
         var previous = Log.Logger;
-        Log.Logger = new LoggerConfiguration().MinimumLevel.Verbose().WriteTo.Sink(sink).CreateLogger();
+        var thread = Environment.CurrentManagedThreadId;
+        Log.Logger = new LoggerConfiguration().MinimumLevel.Verbose()
+            .Filter.ByIncludingOnly(_ => Environment.CurrentManagedThreadId == thread)
+            .WriteTo.Sink(sink).CreateLogger();
         try
         {
             config.ValidateConsoleSettings();
