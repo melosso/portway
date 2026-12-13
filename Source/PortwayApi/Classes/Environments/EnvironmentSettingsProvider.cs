@@ -5,6 +5,7 @@ using Serilog;
 using PortwayApi.Interfaces;
 using System.Security.Cryptography;
 using PortwayApi.Helpers;
+using PortwayApi.Services.Files;
 
 namespace PortwayApi.Classes;
 
@@ -352,7 +353,10 @@ public sealed class EnvironmentSettingsProvider : IEnvironmentSettingsProvider
     }
 
     public Task<EnvironmentConfig?> GetEnvironmentConfigAsync(string env) =>
-        Task.FromResult(File.Exists(Path.Combine(_basePath, env, "settings.json")) ? LoadFromJson(env) : null);
+        Task.FromResult(SettingsPathOf(env) is { } path && File.Exists(path) ? LoadFromJson(env) : null);
+
+    private string? SettingsPathOf(string env) =>
+        !env.Contains('/') && FileHandlerService.IsSafeRelativePath(env) ? Path.Combine(_basePath, env, "settings.json") : null;
 
     public async Task<string?> GetSecretAsync(string env, string name, CancellationToken cancellationToken = default)
     {
@@ -473,7 +477,8 @@ public sealed class EnvironmentSettingsProvider : IEnvironmentSettingsProvider
 
     private EnvironmentConfig? LoadFromJson(string env)
     {
-        var settingsPath = Path.Combine(_basePath, env, "settings.json");
+        if (SettingsPathOf(env) is not { } settingsPath)
+            return null;
         Log.Debug("Attempting to load from file: {FilePath}", settingsPath);
 
         var file = new FileInfo(settingsPath);

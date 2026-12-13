@@ -237,7 +237,7 @@ public static partial class WebUiEndpointExtensions
     private static (string? filePath, string? error) ResolveEndpointPath(string type, string name)
     {
         // allow namespaced paths
-        if (!Regex.IsMatch(name, @"^[a-zA-Z0-9_-]+(/[a-zA-Z0-9_-]+)*$"))
+        if (!Regex.IsMatch(name, @"^[a-zA-Z0-9_-]+(/[a-zA-Z0-9_-]+)*$", RegexOptions.None, TimeSpan.FromSeconds(1)))
             return (null, "Invalid endpoint name");
 
         var baseDir = Directory.GetCurrentDirectory();

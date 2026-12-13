@@ -34,6 +34,21 @@ public class EnvironmentSettingsProviderTests : IDisposable
         return provider;
     }
 
+    [Theory]
+    [InlineData("..")]
+    [InlineData("../environments")]
+    [InlineData("..\\environments")]
+    public async Task GetEnvironmentConfigAsync_RejectsNamesOutsideTheEnvironmentsFolder(string env)
+    {
+        File.WriteAllText(_testBaseDir.Combine("settings.json"), """{"ServerName":"outside"}""");
+        File.WriteAllText(Path.Combine(_environmentsDir, "settings.json"), """{"ServerName":"global"}""");
+
+        var provider = CreateProvider();
+
+        Assert.Null(await provider.GetEnvironmentConfigAsync(env));
+        await Assert.ThrowsAnyAsync<Exception>(() => provider.LoadEnvironmentOrThrowAsync(env));
+    }
+
     [Fact]
     public async Task EncryptEnvironmentIfNeeded_EncryptsConnectionStringAndHeaders()
     {
