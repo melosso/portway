@@ -1,11 +1,11 @@
 ![Portway](.github/images/banner.webp)
 
----
-
-[![License](https://img.shields.io/badge/license-EUPL%201.2-blue)](LICENSE)
-[![Last commit](https://img.shields.io/github/last-commit/melosso/portway)](https://github.com/melosso/portway/commits/main)
-[![Release](https://img.shields.io/github/v/release/melosso/portway)](https://github.com/melosso/portway/releases/latest)
-[![GitHub stars](https://img.shields.io/github/stars/melosso/portway)](https://github.com/melosso/portway/stargazers)
+<p align="center">
+  <a href="LICENSE"><img src="https://shieldcn.dev/badge/license-EUPL--1.2-003399.svg?logo=europeanunion&logoColor=fff&variant=branded" alt="License: EUPL-1.2"></a>
+  <a href="https://github.com/melosso/portway/commits/main"><img src="https://shieldcn.dev/github/last-commit/melosso/portway.svg?label=last%20commit&variant=branded" alt="Last commit"></a>
+  <a href="https://github.com/melosso/portway/releases/latest"><img src="https://shieldcn.dev/github/release/melosso/portway.svg?label=release&variant=branded" alt="Latest release"></a>
+  <a href="https://github.com/melosso/portway/stargazers"><img src="https://shieldcn.dev/github/stars/melosso/portway.svg?label=stars&variant=branded" alt="GitHub stars"></a>
+</p>
 
 Portway is an open source API gateway.
 
