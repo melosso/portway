@@ -11,7 +11,7 @@ Pages/* linguist-vendored
 *.conf linguist-vendored=true
 *.yml linguist-vendored=true
 *.sh linguist-vendored=true
-*.js linguist-vendored=true
+Source/PortwayApi/wwwroot/js/vendor/** linguist-vendored
 *.sln linguist-vendored=true
 *.slnx linguist-vendored=true
 *.sql linguist-vendored=true
