@@ -15,6 +15,7 @@ fetch() {
 }
 
 SCALAR_VERSION="1.78.1"
+DOMPURIFY_VERSION="3.5.1"
 
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
@@ -46,7 +47,15 @@ echo "   Pinned: $SCALAR_VERSION"
 vendor_npm "@scalar/api-reference" "$SCALAR_VERSION" "dist/browser/standalone.js" "$VENDOR_DIR/scalar-api-reference.js"
 echo "   Verified and saved to: wwwroot/js/vendor/scalar-api-reference.js"
 
+# DOMPurify
+echo ""
+echo "[DOMPurify]"
+echo "   Pinned: $DOMPURIFY_VERSION"
+vendor_npm "dompurify" "$DOMPURIFY_VERSION" "dist/purify.min.js" "$VENDOR_DIR/purify.min.js"
+echo "   Verified and saved to: wwwroot/js/vendor/purify.min.js"
+
 # Done
 echo ""
 echo "Done. Vendor assets are up to date."
 echo "  Scalar : $SCALAR_VERSION  → wwwroot/js/vendor/scalar-api-reference.js"
+echo "  DOMPurify : $DOMPURIFY_VERSION  → wwwroot/js/vendor/purify.min.js"

@@ -2148,6 +2148,35 @@ public class WebUiSecurityTests : IDisposable
         Assert.Contains("frame-ancestors 'none'", resp.Headers.GetValues("Content-Security-Policy").Single());
     }
 
+    [Theory]
+    [InlineData("/_/login")]
+    [InlineData("/_/dashboard")]
+    [InlineData("/_/mcp")]
+    public async Task ConsolePages_EnforceTrustedTypesThroughTheDefaultPolicy(string path)
+    {
+        var client = CreateClient();
+        var (authCookie, _) = await LoginAsync(client);
+        var resp = await client.SendAsync(AuthedRequest(HttpMethod.Get, path, authCookie), TestContext.Current.CancellationToken);
+
+        var csp = resp.Headers.GetValues("Content-Security-Policy").Single();
+        Assert.Contains("require-trusted-types-for 'script'", csp);
+        Assert.Contains("trusted-types default dompurify", csp);
+        var html = await resp.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.True(html.IndexOf("js/trusted-types.js", StringComparison.Ordinal) is > 0 and var policy
+            && policy < html.IndexOf("<script src=\"js/components", StringComparison.Ordinal), "the policy loads before the console scripts");
+    }
+
+    [Theory]
+    [InlineData("/docs")]
+    [InlineData("/")]
+    public async Task PagesOutsideTheConsole_DoNotEnforceTrustedTypes(string path)
+    {
+        var client = CreateClient();
+        var resp = await client.GetAsync(path, TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain("trusted-types", resp.Headers.GetValues("Content-Security-Policy").Single());
+    }
+
     [Fact]
     public async Task HealthChecks_RequireConsoleSession()
     {

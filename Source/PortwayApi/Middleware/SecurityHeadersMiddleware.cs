@@ -108,7 +108,7 @@ public sealed class SecurityHeadersMiddleware
             // Add security headers
             AddSecurityHeaders(context.Response.Headers);
             if (!context.Response.Headers.ContainsKey("Content-Security-Policy"))
-                context.Response.Headers["Content-Security-Policy"] = ContentSecurityPolicy(CspNonce.For(context));
+                context.Response.Headers["Content-Security-Policy"] = ContentSecurityPolicy(CspNonce.For(context), context.Request.Path.StartsWithSegments("/_"));
 
             // Console-only isolation: same-origin here would break cross-origin consumers of the gateway itself
             if (context.Request.Path.StartsWithSegments("/_"))
@@ -130,7 +130,7 @@ public sealed class SecurityHeadersMiddleware
     }
 
     // Inline scripts run only with the request nonce; inline event handlers never run
-    private static string ContentSecurityPolicy(string nonce) =>
+    private static string ContentSecurityPolicy(string nonce, bool console) =>
         "default-src 'self'; " +
         $"script-src 'self' 'nonce-{nonce}'; " +
         "style-src 'self' 'unsafe-inline'; " +
@@ -140,7 +140,8 @@ public sealed class SecurityHeadersMiddleware
         "object-src 'none'; " +
         "base-uri 'self'; " +
         "frame-ancestors 'none'; " +
-        "form-action 'none'";
+        "form-action 'none'" +
+        (console ? "; require-trusted-types-for 'script'; trusted-types default dompurify" : "");
 
     private static bool IsFontRequest(PathString path)
     {
