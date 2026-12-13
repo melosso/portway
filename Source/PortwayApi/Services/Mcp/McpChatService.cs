@@ -3,6 +3,7 @@ namespace PortwayApi.Services.Mcp;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -292,7 +293,6 @@ public sealed partial class McpChatService
             // Tool results go back as tool turns: the provider keeps them apart from the assistant's own words
             mutableHistory.Add(new ChatMessage(ChatMessage.Assistant, roundText.ToString()) { ToolCalls = pendingToolCalls });
 
-            var maxChars = _mcpOptions.MaxToolResultChars;
             foreach (var call in pendingToolCalls)
             {
                 // Server-side deduplication: skip identical calls within this turn
@@ -313,12 +313,7 @@ public sealed partial class McpChatService
                 else
                     result = (await ExecuteToolAsync(call.Name, call.Input, defaultEnvironment, baseUrl, authToken, ct)).Text;
 
-                // Truncate for history to stay within context window limits
-                var historyResult = result.Length > maxChars
-                    ? result[..maxChars] + $"\n[...truncated: {result.Length - maxChars} additional characters omitted. Ask for fewer results or apply a filter.]"
-                    : result;
-
-                mutableHistory.Add(ChatMessage.ToolResult(call, historyResult));
+                mutableHistory.Add(ChatMessage.ToolResult(call, result));
 
                 // Stream full (untruncated) result to the client for display
                 await WriteSseAsync(writer, new ChatDelta
@@ -358,8 +353,9 @@ public sealed partial class McpChatService
     {
         var facts = new List<string>();
         var rest = content;
-        if (ParseOrNull(content) is JsonObject result)
+        if (ParseOrNull(content) is JsonObject parsed)
         {
+            var result = parsed["result"] as JsonObject ?? parsed;
             if (result["value"] is JsonArray rows)
             {
                 facts.Add($"rows: {rows.Count}");
@@ -701,15 +697,67 @@ public sealed partial class McpChatService
             source[name] is JsonValue value && value.TryGetValue<int>(out var top) && top >= 0 ? top : null;
     }
 
-    private static string DescribeTruncation(string partial, long? totalBytes) =>
-        JsonSerializer.Serialize(new
+    private static readonly JsonSerializerOptions _truncationJsonOpts = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    private static string DescribeTruncation(string partial, long? totalBytes)
+    {
+        if (WholeItems(partial, out var items) is not { } json)
+            return JsonSerializer.Serialize(new
+            {
+                truncated = true,
+                returnedChars = partial.Length,
+                totalBytes,
+                message = "Result truncated. Ask for fewer results or apply a filter.",
+                partial
+            }, _truncationJsonOpts);
+
+        var header = JsonSerializer.Serialize(new
         {
             truncated = true,
-            returnedChars = partial.Length,
+            returnedItems = items,
             totalBytes,
-            message = "Result truncated. Ask for fewer results or apply a filter.",
-            partial
-        }, _jsonOpts);
+            message = $"Result truncated to the first {items} records. Request fewer with $top, page with $skip, or narrow with $filter."
+        }, _truncationJsonOpts);
+        return $"{header[..^1]},\"result\":{json}}}";
+    }
+
+    /// <summary>
+    /// Cuts a truncated JSON document after the last complete item of its first array and closes it
+    /// </summary>
+    internal static string? WholeItems(string prefix, out int items)
+    {
+        items = 0;
+        var bytes = Encoding.UTF8.GetBytes(prefix);
+        var reader = new Utf8JsonReader(bytes, isFinalBlock: false, state: default);
+        var arrayDepth = -1;
+        long end = 0;
+        try
+        {
+            while (reader.Read())
+            {
+                if (arrayDepth < 0)
+                {
+                    if (reader.TokenType == JsonTokenType.StartArray)
+                        arrayDepth = reader.CurrentDepth;
+                    continue;
+                }
+
+                if (reader.CurrentDepth == arrayDepth)
+                    return null;
+                if (reader.CurrentDepth == arrayDepth + 1 && reader.TokenType is not (JsonTokenType.StartObject or JsonTokenType.StartArray or JsonTokenType.PropertyName))
+                {
+                    items++;
+                    end = reader.BytesConsumed;
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        return items == 0 ? null : Encoding.UTF8.GetString(bytes, 0, (int)end) + "]" + new string('}', arrayDepth);
+    }
 
     private async Task<IChatProvider?> BuildProviderAsync(CancellationToken ct)
     {

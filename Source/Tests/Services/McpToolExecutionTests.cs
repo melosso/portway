@@ -338,8 +338,44 @@ public class McpToolExecutionTests
         Assert.False(result.IsError);
         using var document = JsonDocument.Parse(result.Text);
         Assert.True(document.RootElement.GetProperty("truncated").GetBoolean());
-        Assert.Equal(200, document.RootElement.GetProperty("returnedChars").GetInt32());
+        var items = document.RootElement.GetProperty("result").GetProperty("Value");
+        Assert.Equal(document.RootElement.GetProperty("returnedItems").GetInt32(), items.GetArrayLength());
+        Assert.True(items.GetArrayLength() > 0);
+        Assert.All(items.EnumerateArray(), item => Assert.Equal("é€", item.GetProperty("Name").GetString()));
+        Assert.True(result.Text.Length <= 200 + 200, $"wrapper adds {result.Text.Length - 200} characters");
     }
+
+    [Fact]
+    public async Task LargeNonArrayResult_StaysNearTheLimit()
+    {
+        var (service, _) = Build(Endpoint("GET"), response: $"{{\"Text\":\"{new string('é', 500)}\"}}", maxToolResultChars: 200);
+
+        var result = await Call(service, new { environment = "500" });
+
+        using var document = JsonDocument.Parse(result.Text);
+        Assert.True(document.RootElement.GetProperty("truncated").GetBoolean());
+        Assert.True(result.Text.Length <= 200 + 200, $"wrapper adds {result.Text.Length - 200} characters");
+    }
+
+    [Theory]
+    [InlineData("[{\"a\":1},{\"a\":2},{\"a\":3", 2, "[{\"a\":1},{\"a\":2}]")]
+    [InlineData("{\"Count\":3,\"Value\":[1,2,3", 2, "{\"Count\":3,\"Value\":[1,2]}")]
+    [InlineData("{\"Value\":[{\"b\":[1,2]},{\"b\":[3", 1, "{\"Value\":[{\"b\":[1,2]}]}")]
+    [InlineData("{\"Value\":[\"x\\\"]\",\"y", 1, "{\"Value\":[\"x\\\"]\"]}")]
+    public void WholeItems_ClosesTheFirstArrayAfterTheLastCompleteItem(string prefix, int expectedItems, string expected)
+    {
+        var json = McpChatService.WholeItems(prefix, out var items);
+
+        Assert.Equal(expected, json);
+        Assert.Equal(expectedItems, items);
+    }
+
+    [Theory]
+    [InlineData("{\"a\":\"long text")]
+    [InlineData("[{\"a\":1")]
+    [InlineData("not json")]
+    public void WholeItems_ReturnsNullWithoutACompleteItem(string prefix) =>
+        Assert.Null(McpChatService.WholeItems(prefix, out _));
 
     [Fact]
     public async Task ResultWithinLimit_IsReturnedUnchanged()

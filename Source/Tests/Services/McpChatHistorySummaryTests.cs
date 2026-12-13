@@ -23,6 +23,14 @@ public class McpChatHistorySummaryTests
     }
 
     [Fact]
+    public void TruncatedCollection_KeepsCountsFieldsAndFirstRows()
+    {
+        var summary = McpChatService.SummariseToolResult($"{{\"truncated\":true,\"returnedItems\":50,\"result\":{Collection}}}", 300);
+
+        Assert.StartsWith("[earlier result] rows: 50; totalCount: 512; fields: ItemCode, Stock", summary);
+    }
+
+    [Fact]
     public void Error_KeepsTheMessage()
     {
         var summary = McpChatService.SummariseToolResult("{\"success\":false,\"error\":\"Unknown field Stok\",\"traceId\":\"t\"}", 300);
