@@ -747,7 +747,9 @@ document.addEventListener('click', e => {
   const link = e.target.closest('a[href]');
   if (!link) return;
   const href = link.getAttribute('href');
-  if (!href || href.startsWith('#') || href.startsWith('javascript:')) return;
+  if (!href || href.startsWith('#')) return;
+  const url = new URL(href, location.href);
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
   if (link.target === '_blank') return;
 
   e.preventDefault();
@@ -758,7 +760,7 @@ document.addEventListener('click', e => {
     actionLabel: 'Leave',
     cancelLabel: 'Stay here',
     variant: 'default',
-    onConfirm: () => { _navConfirmed = true; window.location.href = href; }
+    onConfirm: () => { _navConfirmed = true; window.location.href = url.href; }
   });
 });
 

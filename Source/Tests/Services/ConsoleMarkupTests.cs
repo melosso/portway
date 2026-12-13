@@ -52,6 +52,15 @@ public class ConsoleMarkupTests
     }
 
     [Fact]
+    public void ChatNavigation_FollowsOnlyHttpLinks()
+    {
+        var html = Read("_", "mcp", "chat.html");
+
+        Assert.DoesNotContain("startsWith('javascript:')", html);
+        Assert.Contains("if (url.protocol !== 'http:' && url.protocol !== 'https:') return;", html);
+    }
+
+    [Fact]
     public void SignInPage_LabelsCarryTheFieldNames()
     {
         var html = Read("_", "login.html");
