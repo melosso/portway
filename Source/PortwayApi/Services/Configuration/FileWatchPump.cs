@@ -118,7 +118,10 @@ public abstract class FileWatchPump : IHostedService, IDisposable
 
             var pending = new Dictionary<string, WatcherChangeTypes>();
             while (reader.TryRead(out var change))
-                pending[change.Path] = change.Type;
+            {
+                var path = WithoutAtomicWriterFolders(change.Path);
+                pending[path] = path != change.Path && File.Exists(path) ? WatcherChangeTypes.Changed : change.Type;
+            }
 
             foreach (var (path, type) in pending)
             {
@@ -133,6 +136,12 @@ public abstract class FileWatchPump : IHostedService, IDisposable
             }
         }
     }
+
+    /// <summary>
+    /// Maps a file in a Kubernetes ConfigMap version folder (..2026_01_01_00_00_00.1) to the mounted path that resolves to it
+    /// </summary>
+    internal static string WithoutAtomicWriterFolders(string path) =>
+        string.Join(Path.DirectorySeparatorChar, path.Split(Path.DirectorySeparatorChar).Where(s => !s.StartsWith("..", StringComparison.Ordinal)));
 
     private void StartPollingFallback()
     {
