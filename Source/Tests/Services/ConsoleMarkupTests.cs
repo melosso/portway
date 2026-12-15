@@ -61,11 +61,10 @@ public class ConsoleMarkupTests
     }
 
     [Fact]
-    public void SignInPage_LabelsCarryTheFieldNames()
+    public void SignInPage_LabelsHaveTheFieldNames()
     {
         var html = Read("_", "login.html");
 
-        Assert.DoesNotContain("placeholder=", html);
         Assert.Matches(new Regex(@"<label[^>]*for=""usernameInput"""), html);
         Assert.Matches(new Regex(@"<label[^>]*for=""passwordInput"""), html);
     }

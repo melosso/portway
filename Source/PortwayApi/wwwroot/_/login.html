@@ -25,55 +25,68 @@
 
 <main class="signin">
 
-  <div class="signin-mark select-none">
+  <div class="signin-aside">
+    <div class="signin-mark select-none">
+      <div class="brand-avatar brand-avatar--lg"><svg viewBox="0 0 64 64" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill="#6F2D76" fill-rule="evenodd" d="M9 8a5 5 0 0 1 5-5h20a17 17 0 0 1 0 34H21v19a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5ZM21 14h13a6 6 0 0 1 0 12H21Z"/><path fill="#DB8BE4" fill-rule="evenodd" d="M9 8a5 5 0 0 1 5-5h20a17 17 0 0 1 16 22.8L9 34ZM21 14h13a6 6 0 0 1 0 12H21Z"/><path fill="#4C1F51" d="M9 52V42l41.7-19a17 17 0 0 1-16.7 14H21v9Z"/></svg></div>
+      <span class="signin-wordmark">Portway</span>
+    </div>
+    <div class="signin-statement">
+      <p class="signin-statement-title">Your favorite lightweight API gateway.</p>
+      <p>Every backend, one secure API.</p>
+    </div>
   </div>
 
-  <form class="signin-panel" id="signinForm">
-    <header class="signin-header">
-      <h1>Sign in</h1>
-      <p id="signinIntro"></p>
-    </header>
+  <div class="signin-pane">
 
-    <div class="field">
-      <label class="field-label" for="usernameInput">Username</label>
-      <input type="text" id="usernameInput" class="input" autocomplete="username"
-             required autofocus aria-describedby="authError">
+    <form class="signin-panel" id="signinForm">
+      <header class="signin-header">
+        <h1>Sign in</h1>
+        <p id="signinIntro">Use your admin account.</p>
+      </header>
+
+      <div class="field">
+        <label class="field-label" for="usernameInput">Username</label>
+        <input type="text" id="usernameInput" class="input" autocomplete="username" placeholder="Your username"
+               required autofocus aria-describedby="authError">
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="passwordInput">Password</label>
+        <input type="password" id="passwordInput" class="input" autocomplete="current-password" placeholder="Your password"
+               required aria-describedby="authError">
+      </div>
+
+      <div class="field" id="newPasswordField" hidden>
+        <label class="field-label" for="newPasswordInput">New password</label>
+        <input type="password" id="newPasswordInput" class="input" autocomplete="new-password">
+        <div class="field-help">At least 12 characters.</div>
+      </div>
+
+      <div class="field" id="repeatPasswordField" hidden>
+        <label class="field-label" for="repeatPasswordInput">Confirm new password</label>
+        <input type="password" id="repeatPasswordInput" class="input" autocomplete="new-password">
+      </div>
+
+      <label class="signin-remember" for="rememberInput">
+        <span class="switch"><input type="checkbox" role="switch" id="rememberInput"><span class="slider"></span></span>
+        Remember me
+      </label>
+
+      <div class="signin-error" id="authError" role="alert" hidden>Invalid username or password</div>
+
+      <button type="submit" class="btn btn-primary btn-block signin-submit" id="signInBtn">
+        <span class="btn-label">Sign in</span><span class="btn-spinner"></span>
+      </button>
+    </form>
+
+    <div class="signin-sso" id="ssoBlock" hidden>
+      <p class="signin-or">or</p>
+      <div class="signin-providers" id="ssoProviders"></div>
     </div>
 
-    <div class="field">
-      <label class="field-label" for="passwordInput">Password</label>
-      <input type="password" id="passwordInput" class="input" autocomplete="current-password"
-             required aria-describedby="authError">
-    </div>
+    <div class="signin-footer-main"><!-- LOGIN_FOOTER_PLACEHOLDER --></div>
 
-    <div class="field" id="newPasswordField" hidden>
-      <label class="field-label" for="newPasswordInput">New password</label>
-      <input type="password" id="newPasswordInput" class="input" autocomplete="new-password">
-      <div class="field-help">At least 12 characters.</div>
-    </div>
-
-    <div class="field" id="repeatPasswordField" hidden>
-      <label class="field-label" for="repeatPasswordInput">Confirm new password</label>
-      <input type="password" id="repeatPasswordInput" class="input" autocomplete="new-password">
-    </div>
-
-    <label class="dialog-checkbox signin-remember">
-      <input type="checkbox" id="rememberInput"><span>Remember me for 30 days</span>
-    </label>
-
-    <div class="signin-error" id="authError" role="alert" hidden>Invalid username or password</div>
-
-    <button type="submit" class="btn btn-primary btn-block signin-submit" id="signInBtn">
-      <span class="btn-label">Sign in</span><span class="btn-spinner"></span>
-    </button>
-  </form>
-
-  <div class="signin-sso" id="ssoBlock" hidden>
-    <p class="signin-or">or</p>
-    <div class="signin-providers" id="ssoProviders"></div>
   </div>
-
-  <div class="signin-footer-main"><!-- LOGIN_FOOTER_PLACEHOLDER --></div>
 
 </main>
 
