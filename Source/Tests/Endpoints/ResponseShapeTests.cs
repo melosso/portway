@@ -69,18 +69,15 @@ public class ResponseShapeTests : ApiTestBase
     }
 
     [Fact]
-    public async Task ErrorShape_HasExactlyTwoTopLevelKeys()
+    public async Task ErrorShape_HasProblemMembersSuccessAndError()
     {
-        // Error shape must be { success, error }; nothing else
         var response = await _client.GetAsync("/api/notallowed/SomeEndpoint", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
 
         var body = await ParseBody(response);
         var keys = body.RootElement.EnumerateObject().Select(p => p.Name).ToList();
-        Assert.Equal(2, keys.Count);
-        Assert.Contains("success", keys);
-        Assert.Contains("error", keys);
+        Assert.Equal([.. PortwayApi.Helpers.ProblemJson.Members, "success", "error"], keys);
     }
 
     // Collection shape tests
@@ -329,11 +326,7 @@ public class ResponseShapeTests : ApiTestBase
         Assert.Equal(JsonValueKind.False, body.RootElement.GetProperty("success").ValueKind);
         Assert.False(string.IsNullOrWhiteSpace(body.RootElement.GetProperty("error").GetString()));
         Assert.False(string.IsNullOrWhiteSpace(body.RootElement.GetProperty("traceId").GetString()));
-
-        // The RFC 9110 ProblemDetails shape must not leak back in
-        Assert.False(body.RootElement.TryGetProperty("type", out _));
-        Assert.False(body.RootElement.TryGetProperty("title", out _));
-        Assert.False(body.RootElement.TryGetProperty("status", out _));
+        Assert.Equal(503, body.RootElement.GetProperty("status").GetInt32());
     }
 
     [Fact]
@@ -345,9 +338,9 @@ public class ResponseShapeTests : ApiTestBase
         var response = await _client.PostAsync("/api/500/files/CustomerData", form, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(PortwayApi.Helpers.ProblemJson.MediaType, response.Content.Headers.ContentType?.MediaType);
         var body = await ParseBody(response);
-        Assert.Equal(["success", "error"], body.RootElement.EnumerateObject().Select(p => p.Name));
+        Assert.Equal([.. PortwayApi.Helpers.ProblemJson.Members, "success", "error"], body.RootElement.EnumerateObject().Select(p => p.Name));
         Assert.Equal("No file was uploaded", body.RootElement.GetProperty("error").GetString());
     }
 
@@ -360,9 +353,9 @@ public class ResponseShapeTests : ApiTestBase
         var response = await _client.PostAsync("/api/500/files/CustomerData?overwrite=abc", form, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(PortwayApi.Helpers.ProblemJson.MediaType, response.Content.Headers.ContentType?.MediaType);
         var body = await ParseBody(response);
-        Assert.Equal(["success", "error"], body.RootElement.EnumerateObject().Select(p => p.Name));
+        Assert.Equal([.. PortwayApi.Helpers.ProblemJson.Members, "success", "error"], body.RootElement.EnumerateObject().Select(p => p.Name));
         Assert.StartsWith("overwrite: ", body.RootElement.GetProperty("error").GetString());
     }
 
@@ -383,9 +376,9 @@ public class ResponseShapeTests : ApiTestBase
         var response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(status, (int)response.StatusCode);
-        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(PortwayApi.Helpers.ProblemJson.MediaType, response.Content.Headers.ContentType?.MediaType);
         var body = await ParseBody(response);
-        Assert.Equal(["success", "error"], body.RootElement.EnumerateObject().Select(p => p.Name).Where(n => n != "traceId"));
+        Assert.Equal([.. PortwayApi.Helpers.ProblemJson.Members, "success", "error"], body.RootElement.EnumerateObject().Select(p => p.Name).Where(n => n != "traceId"));
         Assert.Equal(JsonValueKind.False, body.RootElement.GetProperty("success").ValueKind);
         Assert.False(string.IsNullOrWhiteSpace(body.RootElement.GetProperty("error").GetString()));
     }

@@ -24,6 +24,6 @@ public static class DisabledEndpoint
     public static IResult MinimalResult(HttpContext context)
     {
         context.Response.Headers.RetryAfter = RetryAfterSeconds.ToString();
-        return Results.Json(ErrorResponse.Of(Message), statusCode: StatusCodes.Status503ServiceUnavailable);
+        return ProblemJson.Result(ErrorResponse.Of(Message), StatusCodes.Status503ServiceUnavailable);
     }
 }

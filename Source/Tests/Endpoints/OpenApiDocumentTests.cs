@@ -98,7 +98,7 @@ public class OpenApiDocumentTests : ApiTestBase
         Assert.Equal("#/components/responses/BadRequest", responses.GetProperty("400").GetProperty("$ref").GetString());
         var badRequest = doc.RootElement.GetProperty("components").GetProperty("responses").GetProperty("BadRequest");
         Assert.Equal("#/components/mediaTypes/ErrorJson",
-            badRequest.GetProperty("content").GetProperty("application/json").GetProperty("$ref").GetString());
+            badRequest.GetProperty("content").GetProperty("application/problem+json").GetProperty("$ref").GetString());
 
         // Response summaries are the standard HTTP reason phrase; descriptions explain what it means here
         Assert.Equal("Bad Request", badRequest.GetProperty("summary").GetString());
@@ -517,7 +517,7 @@ public class OpenApiDocumentTests : ApiTestBase
 
         var off = await client.GetAsync("/docs/openapi.md", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, off.StatusCode);
-        Assert.Equal("application/json", off.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("application/problem+json", off.Content.Headers.ContentType?.MediaType);
         Assert.DoesNotContain("openapi.md", await client.GetStringAsync("/docs/openapi.json", TestContext.Current.CancellationToken));
     }
 
@@ -594,7 +594,7 @@ public class OpenApiDocumentTests : ApiTestBase
                 var reference = r.Value.TryGetProperty("$ref", out var refValue) ? refValue.GetString() : null;
                 var media = reference is not null && reference.StartsWith("#/components/responses/") &&
                             shared.TryGetProperty(reference["#/components/responses/".Length..], out var component)
-                    ? component.GetProperty("content").GetProperty("application/json").GetProperty("$ref").GetString()
+                    ? component.GetProperty("content").GetProperty("application/problem+json").GetProperty("$ref").GetString()
                     : null;
 
                 if (media is not ("#/components/mediaTypes/ErrorJson" or "#/components/mediaTypes/ValidationErrorJson"

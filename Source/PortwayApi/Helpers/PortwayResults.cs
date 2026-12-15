@@ -57,8 +57,7 @@ public static class PortwayResults
     /// Masked 500 in the shared envelope for handlers that return minimal-API results
     /// </summary>
     public static IResult MinimalServerError(HttpContext context, string detail = "An unexpected error occurred.")
-        => Results.Json(ErrorResponse.Traced(detail, TraceIdOf(context)),
-                        statusCode: StatusCodes.Status500InternalServerError);
+        => ProblemJson.Result(ErrorResponse.Traced(detail, TraceIdOf(context)), StatusCodes.Status500InternalServerError);
 
     public static IActionResult InvalidModelState(ActionContext context)
     {
@@ -68,7 +67,7 @@ public static class PortwayResults
     }
 
     public static IResult MinimalError(string error, int statusCode, string? field = null)
-        => Results.Json(ErrorResponse.Of(error, field), statusCode: statusCode);
+        => ProblemJson.Result(ErrorResponse.Of(error, field), statusCode);
 
     /// <summary>
     /// Trace id a caller can quote when reporting a masked error

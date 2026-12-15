@@ -13,7 +13,7 @@ public sealed record CompositeErrorResponse(
     [property: JsonPropertyName("statusCode")]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     int? StatusCode,
-    [property: JsonPropertyName("completedSteps")] IReadOnlyList<string> CompletedSteps)
+    [property: JsonPropertyName("completedSteps")] IReadOnlyList<string> CompletedSteps) : IErrorResponse
 {
     public static CompositeErrorResponse Of(string error, string traceId, string step, IReadOnlyList<string> completedSteps,
         string? details = null, int? statusCode = null)

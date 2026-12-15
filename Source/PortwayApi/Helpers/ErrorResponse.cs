@@ -14,7 +14,7 @@ public sealed record ErrorResponse(
     string? TraceId = null,
     [property: JsonPropertyName("field")]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    string? Field = null)
+    string? Field = null) : IErrorResponse
 {
     public static ErrorResponse Of(string error) => new(false, error);
 

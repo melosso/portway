@@ -68,7 +68,7 @@ public class TokenAuthErrorTests : ApiTestBase
         Assert.Equal(expected, response.StatusCode);
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var names = body.RootElement.EnumerateObject().Select(p => p.Name).Order().ToArray();
-        Assert.Equal(["error", "success"], names);
+        Assert.Equal(["detail", "error", "status", "success", "title", "type"], names);
         Assert.False(body.RootElement.GetProperty("success").GetBoolean());
     }
 

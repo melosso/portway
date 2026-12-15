@@ -73,7 +73,7 @@ try
     builder.ConfigurePortwayWebHost();
 
     // Add services
-    builder.Services.AddControllers()
+    builder.Services.AddControllers(o => o.Filters.Add<ProblemJsonResultFilter>())
         .ConfigureApiBehaviorOptions(o => o.InvalidModelStateResponseFactory = PortwayResults.InvalidModelState);
     builder.Services.AddEndpointVersioning();
 

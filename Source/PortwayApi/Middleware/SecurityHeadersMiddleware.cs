@@ -72,7 +72,7 @@ public sealed class SecurityHeadersMiddleware
         {
             context.Response.StatusCode = 400;
             context.Response.Headers.Connection = "close";
-            await context.Response.WriteAsJsonAsync(ErrorResponse.Of("Invalid request framing"));
+            await ProblemJson.WriteAsync(context.Response, ErrorResponse.Of("Invalid request framing"));
             return;
         }
 

@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Text.Json.Nodes;
 using Microsoft.OpenApi;
 using System.Linq;
+using PortwayApi.Helpers;
 
 /// <summary>
 /// Shared error-response schemas and a helper to attach a standard set of error responses to an operation
@@ -235,6 +236,48 @@ public static class StandardResponses
                 ]
             };
         }
+
+        AddProblemMembers(document, ErrorSchemaId, 400);
+        AddProblemMembers(document, ValidationSchemaId, 422);
+        AddProblemMembers(document, RateLimitSchemaId, 429);
+        AddProblemMembers(document, CompositeSchemaId, 404);
+    }
+
+    /// <summary>
+    /// Puts the RFC 9457 members written by ProblemJson in front of the envelope members of an error schema and its example
+    /// </summary>
+    private static void AddProblemMembers(OpenApiDocument document, string schemaId, int exampleStatus)
+    {
+        if (document.Components!.Schemas![schemaId] is not OpenApiSchema schema || schema.Properties!.ContainsKey("type"))
+            return;
+
+        var problem = new Dictionary<string, IOpenApiSchema>
+        {
+            ["type"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uri-reference", Description = "Problem type; about:blank means the status code explains the problem (RFC 9457)" },
+            ["title"] = new OpenApiSchema { Type = JsonSchemaType.String, Description = "Reason phrase of the status code" },
+            ["status"] = new OpenApiSchema { Type = JsonSchemaType.Integer, Description = "HTTP status code of the response" },
+            ["detail"] = new OpenApiSchema { Type = JsonSchemaType.String, Description = "The same text as error" }
+        };
+        foreach (var (name, property) in schema.Properties)
+            problem[name] = property;
+
+        schema.Properties = problem;
+        schema.Required = new HashSet<string>(ProblemJson.Members.Concat(schema.Required ?? new HashSet<string>()));
+
+        if (schema.Examples is [JsonObject example, ..])
+        {
+            var withProblem = new JsonObject
+            {
+                ["type"] = "about:blank",
+                ["title"] = Microsoft.AspNetCore.WebUtilities.ReasonPhrases.GetReasonPhrase(exampleStatus),
+                ["status"] = exampleStatus,
+                ["detail"] = example["error"]?.DeepClone()
+            };
+            foreach (var (name, value) in example)
+                withProblem[name] = value?.DeepClone();
+
+            schema.Examples = [withProblem];
+        }
     }
 
     /// <summary>
@@ -295,7 +338,7 @@ public static class StandardResponses
         },
         Content = new Dictionary<string, IOpenApiMediaType>
         {
-            ["application/json"] = new OpenApiMediaTypeReference(mediaTypeId, document)
+            [ProblemJson.MediaType] = new OpenApiMediaTypeReference(mediaTypeId, document)
         }
     };
 

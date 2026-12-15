@@ -197,9 +197,8 @@ public sealed class ContentNegotiationMiddleware
     private static async Task WriteErrorResponse(HttpContext context, int statusCode, string detail)
     {
         context.Response.StatusCode = statusCode;
-        context.Response.ContentType = "application/json; charset=utf-8";
 
-        await context.Response.WriteAsJsonAsync(ErrorResponse.Of(detail));
+        await ProblemJson.WriteAsync(context.Response, ErrorResponse.Of(detail));
     }
 }
 

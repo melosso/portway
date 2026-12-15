@@ -120,15 +120,14 @@ public sealed class CompositeEndpointHandler
 
                     int statusCode = ex.StatusCode >= 400 && ex.StatusCode < 600 ? ProxyFailoverHelper.GatewayStatus(ex.StatusCode) : 500;
 
-                    return Results.Json(CompositeErrorResponse.Of($"Error executing step '{ex.StepName}'",
-                        PortwayResults.TraceIdOf(context), ex.StepName, completedSteps, ex.ErrorDetail, ex.StatusCode),
-                        statusCode: statusCode);
+                    return ProblemJson.Result(CompositeErrorResponse.Of($"Error executing step '{ex.StepName}'",
+                        PortwayResults.TraceIdOf(context), ex.StepName, completedSteps, ex.ErrorDetail, ex.StatusCode), statusCode);
                 }
                 catch (Exception ex) when (ProxyFailoverHelper.IsUpstreamUnavailable(ex, context.RequestAborted))
                 {
                     Log.Warning("Upstream unavailable [{TraceRef}] for {Endpoint} at step {StepName}: {Message}", PortwayResults.TraceRefOf(context), endpointName, step.Name, ex.Message);
-                    return Results.Json(CompositeErrorResponse.Of($"Upstream unavailable at step '{step.Name}'. Retry later.",
-                        PortwayResults.TraceIdOf(context), step.Name, completedSteps), statusCode: StatusCodes.Status503ServiceUnavailable);
+                    return ProblemJson.Result(CompositeErrorResponse.Of($"Upstream unavailable at step '{step.Name}'. Retry later.",
+                        PortwayResults.TraceIdOf(context), step.Name, completedSteps), StatusCodes.Status503ServiceUnavailable);
                 }
                 catch (Exception ex)
                 {
@@ -136,8 +135,8 @@ public sealed class CompositeEndpointHandler
                         step.Name, PortwayResults.TraceRefOf(context), endpointName, ex.Message);
 
                     // Detail stays masked; the trace id correlates the response with the logged exception
-                    return Results.Json(CompositeErrorResponse.Of($"Error executing step '{step.Name}'",
-                        PortwayResults.TraceIdOf(context), step.Name, completedSteps), statusCode: StatusCodes.Status500InternalServerError);
+                    return ProblemJson.Result(CompositeErrorResponse.Of($"Error executing step '{step.Name}'",
+                        PortwayResults.TraceIdOf(context), step.Name, completedSteps), StatusCodes.Status500InternalServerError);
                 }
                 finally
                 {

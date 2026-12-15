@@ -226,7 +226,7 @@ public static class OpenApiConfiguration
 
             return await VersionDocumentAsync(version, context) is { } document
                 ? Results.Text(await document.SerializeAsJsonAsync(OpenApiSpecVersion.OpenApi3_2, context.RequestAborted), "application/json; charset=utf-8")
-                : Results.Json(ErrorResponse.Of("Not found"), statusCode: StatusCodes.Status404NotFound);
+                : ProblemJson.Result(ErrorResponse.Of("Not found"), StatusCodes.Status404NotFound);
         }).ExcludeFromDescription();
 
         app.MapGet("/docs/openapi/{documentName}/openapi.md", async (string documentName, HttpContext context) =>
@@ -234,7 +234,7 @@ public static class OpenApiConfiguration
             && EndpointVersion.TryParse(documentName, out var version)
             && await VersionDocumentAsync(version, context) is { } document
                 ? Results.Text(OpenApiMarkdownRenderer.Render(document), "text/markdown; charset=utf-8")
-                : Results.Json(ErrorResponse.Of("Not found"), statusCode: StatusCodes.Status404NotFound))
+                : ProblemJson.Result(ErrorResponse.Of("Not found"), StatusCodes.Status404NotFound))
             .ExcludeFromDescription();
 
         // markdown for llms, opt in and read per request so the console switch applies on save
@@ -242,7 +242,7 @@ public static class OpenApiConfiguration
         {
             if (!openApiMonitor.CurrentValue.ServeMarkdown)
             {
-                return Results.Json(ErrorResponse.Of("Not found"), statusCode: StatusCodes.Status404NotFound);
+                return ProblemJson.Result(ErrorResponse.Of("Not found"), StatusCodes.Status404NotFound);
             }
 
             var provider = context.RequestServices.GetRequiredKeyedService<IOpenApiDocumentProvider>(DocumentName);

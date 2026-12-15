@@ -29,11 +29,9 @@ public class PortwayResultsTests
         Assert.Equal("An unexpected error occurred.", root.GetProperty("error").GetString());
         Assert.False(string.IsNullOrWhiteSpace(root.GetProperty("traceId").GetString()));
 
-        // The ProblemDetails shape must not leak back in
-        Assert.False(root.TryGetProperty("type", out _));
-        Assert.False(root.TryGetProperty("title", out _));
-        Assert.False(root.TryGetProperty("status", out _));
-        Assert.False(root.TryGetProperty("detail", out _));
+        Assert.Equal(500, root.GetProperty("status").GetInt32());
+        Assert.Equal("An unexpected error occurred.", root.GetProperty("detail").GetString());
+        Assert.Equal(ProblemJson.MediaType, context.Response.ContentType);
     }
 
     // The caller may still supply its own masked wording
@@ -59,7 +57,7 @@ public class PortwayResultsTests
         Assert.Equal(StatusCodes.Status404NotFound, context.Response.StatusCode);
         using var body = ReadBody(context);
         var keys = body.RootElement.EnumerateObject().Select(p => p.Name).ToArray();
-        Assert.Equal(["success", "error"], keys);
+        Assert.Equal([.. PortwayApi.Helpers.ProblemJson.Members, "success", "error"], keys);
         Assert.Equal("Token not found", body.RootElement.GetProperty("error").GetString());
     }
 

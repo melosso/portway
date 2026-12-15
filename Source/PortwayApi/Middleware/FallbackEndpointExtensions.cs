@@ -63,8 +63,7 @@ public static class FallbackEndpointExtensions
         }
         else
         {
-            context.Response.ContentType = "application/json";
-            await context.Response.WriteAsJsonAsync(ErrorResponse.Of("Route not found"));
+            await ProblemJson.WriteAsync(context.Response, ErrorResponse.Of("Route not found"));
         }
     }
 }

@@ -3,7 +3,6 @@ namespace PortwayApi.Middleware;
 using System;
 using System.Diagnostics;
 using System.Net;
-using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Serilog;
@@ -58,7 +57,6 @@ public sealed class ExceptionHandlingMiddleware
             return;
         }
 
-        context.Response.ContentType = "application/json";
         context.Response.StatusCode = (int)HttpStatusCode.InternalServerError;
 
         // In production, don't expose detailed exception information
@@ -73,8 +71,7 @@ public sealed class ExceptionHandlingMiddleware
             Log.Error("Stack trace: {StackTrace}", exception.StackTrace);
         }
 
-        var jsonResponse = JsonSerializer.Serialize(response);
-        await context.Response.WriteAsync(jsonResponse);
+        await Helpers.ProblemJson.WriteAsync(context.Response, response);
     }
 }
 

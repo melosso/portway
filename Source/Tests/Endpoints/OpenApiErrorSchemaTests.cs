@@ -26,7 +26,7 @@ public sealed class OpenApiErrorSchemaTests : ApiTestBase
         var schema = document.RootElement.GetProperty("components").GetProperty("schemas").GetProperty(schemaId);
 
         var documented = schema.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order();
-        var serialized = new DefaultJsonTypeInfoResolver().GetTypeInfo(record, JsonSerializerOptions.Default).Properties.Select(p => p.Name).Order();
+        var serialized = new DefaultJsonTypeInfoResolver().GetTypeInfo(record, JsonSerializerOptions.Default).Properties.Select(p => p.Name).Concat(ProblemJson.Members).Order();
 
         Assert.Equal(serialized, documented);
     }

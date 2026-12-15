@@ -31,6 +31,6 @@ public sealed class InboundFramingTests
         Assert.Equal("close", context.Response.Headers.Connection.ToString());
         context.Response.Body.Position = 0;
         using var body = await JsonDocument.ParseAsync(context.Response.Body, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(["success", "error"], body.RootElement.EnumerateObject().Select(p => p.Name));
+        Assert.Equal([.. PortwayApi.Helpers.ProblemJson.Members, "success", "error"], body.RootElement.EnumerateObject().Select(p => p.Name));
     }
 }

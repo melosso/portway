@@ -280,7 +280,7 @@ public sealed class TokenAuthMiddleware
         }
 
         context.Response.StatusCode = status;
-        return context.Response.WriteAsJsonAsync(ErrorResponse.Of(error));
+        return ProblemJson.WriteAsync(context.Response, ErrorResponse.Of(error));
     }
 
     /// <summary>

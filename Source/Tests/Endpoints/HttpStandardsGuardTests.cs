@@ -50,9 +50,59 @@ public partial class HttpStandardsGuardTests : ApiTestBase
 
         var response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
 
-        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(response.IsSuccessStatusCode, body.RootElement.GetProperty("success").GetBoolean());
+        if (response.IsSuccessStatusCode)
+            Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+        else
+            AssertProblem(response, body.RootElement);
+    }
+
+    public static TheoryData<string, string> ErrorRequests => new()
+    {
+        { "GET", "/api/notallowed/SomeEndpoint" },
+        { "POST", "/api/500/nonexistent-xyz-unknown" },
+        { "GET", "/api/500/Sales/Invoices" },
+        { "GET", "/no/such/route" },
+        { "GET", "/docs/openapi/v9/openapi.json" }
+    };
+
+    [Theory]
+    [MemberData(nameof(ErrorRequests))]
+    public async Task EveryErrorBody_IsProblemJson(string method, string path)
+    {
+        SetAllowedEnvironments("500");
+        using var request = new HttpRequestMessage(new HttpMethod(method), path);
+        if (method == "POST")
+            request.Content = new StringContent("{}", Encoding.UTF8, "application/json");
+
+        var response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.False(response.IsSuccessStatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        AssertProblem(response, body.RootElement);
+    }
+
+    [Fact]
+    public async Task MissingToken_IsProblemJson()
+    {
+        _client.DefaultRequestHeaders.Authorization = null;
+
+        var response = await _client.GetAsync("/api/500/Sales/Invoices", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        AssertProblem(response, body.RootElement);
+    }
+
+    private static void AssertProblem(HttpResponseMessage response, JsonElement body)
+    {
+        Assert.Equal(ProblemJson.MediaType, response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("about:blank", body.GetProperty("type").GetString());
+        Assert.Equal((int)response.StatusCode, body.GetProperty("status").GetInt32());
+        Assert.Equal(response.ReasonPhrase ?? Microsoft.AspNetCore.WebUtilities.ReasonPhrases.GetReasonPhrase((int)response.StatusCode), body.GetProperty("title").GetString());
+        Assert.Equal(body.GetProperty("error").GetString(), body.GetProperty("detail").GetString());
+        Assert.False(body.GetProperty("success").GetBoolean());
     }
 
     [Fact]
@@ -83,7 +133,7 @@ public partial class HttpStandardsGuardTests : ApiTestBase
         Assert.StartsWith("\"ip\";r=0;", Header(response, "RateLimit"));
         Assert.Matches(RateLimitField(), Header(response, "RateLimit"));
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        Assert.False(body.RootElement.GetProperty("success").GetBoolean());
+        AssertProblem(response, body.RootElement);
     }
 
     [Fact]

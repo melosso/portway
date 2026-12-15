@@ -6,7 +6,7 @@ namespace PortwayApi.Helpers;
 public sealed record ValidationErrorResponse(
     [property: JsonPropertyName("success")] bool Success,
     [property: JsonPropertyName("error")] string Error,
-    [property: JsonPropertyName("details")] IReadOnlyList<ValidationDetail> Details)
+    [property: JsonPropertyName("details")] IReadOnlyList<ValidationDetail> Details) : IErrorResponse
 {
     public static ValidationErrorResponse Of(
         IEnumerable<ValidationDetail> details, string error = "Validation failed")

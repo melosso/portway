@@ -13,6 +13,7 @@ public sealed class ResponseEnvelopeGuardTests
         ["minimal-error-result"] = new(@"(?<![\w.])(?:Typed)?Results\.(?:BadRequest|NotFound|Conflict|Problem|ValidationProblem|Unauthorized|Forbid)\("),
         ["bodyless-error"] = new(@"return\s+(?:NotFound|BadRequest|Unauthorized|Conflict|Forbid)\(\)"),
         ["plain-text-body"] = new(@"Response\.WriteAsync\(\s*"""),
+        ["non-problem-error-write"] = new(@"(?:WriteAsJsonAsync|Results\.Json|JsonSerializer\.Serialize)\(\s*(?:Helpers\.)?\w*ErrorResponse"),
     };
 
     private sealed record Allowance(int Count, string Reason);
@@ -70,6 +71,9 @@ public sealed class ResponseEnvelopeGuardTests
     [InlineData("minimal-error-result", "return TypedResults.NotFound();")]
     [InlineData("bodyless-error", "return NotFound();")]
     [InlineData("plain-text-body", "await context.Response.WriteAsync(\"Error processing request\");")]
+    [InlineData("non-problem-error-write", "await context.Response.WriteAsJsonAsync(ErrorResponse.Of(\"x\"));")]
+    [InlineData("non-problem-error-write", "return Results.Json(CompositeErrorResponse.Of(\"x\", id, step, done), statusCode: 500);")]
+    [InlineData("non-problem-error-write", "JsonSerializer.Serialize(Helpers.ErrorResponse.Traced(\"x\", id))")]
     public void PatternMatchesAHandBuiltError(string pattern, string code)
         => Assert.Matches(Patterns[pattern], code);
 
@@ -77,6 +81,7 @@ public sealed class ResponseEnvelopeGuardTests
     [InlineData("return PortwayResults.BadRequest(\"x\");")]
     [InlineData("return PortwayResults.NotFound(\"x\");")]
     [InlineData("return PortwayResults.MinimalError(\"x\", 400);")]
+    [InlineData("await ProblemJson.WriteAsync(context.Response, ErrorResponse.Of(\"x\"));")]
     [InlineData("Results.Json(new { ok = true, message = \"Connection successful\" })")]
     [InlineData("Results.Json(new { valid = false, errors = list })")]
     [InlineData("Results.Json(new { count = tools.Count })")]
@@ -86,7 +91,7 @@ public sealed class ResponseEnvelopeGuardTests
         => Assert.DoesNotContain(Patterns, p => p.Value.IsMatch(code));
 
     private static bool IsEnvelopeSource(string relative)
-        => relative == "Helpers/PortwayResults.cs" || (relative.StartsWith("Helpers/") && relative.EndsWith("Response.cs"));
+        => relative is "Helpers/PortwayResults.cs" or "Helpers/ProblemJson.cs" || (relative.StartsWith("Helpers/") && relative.EndsWith("Response.cs"));
 
     private static string RepoRoot()
     {

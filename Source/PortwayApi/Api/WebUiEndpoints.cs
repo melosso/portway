@@ -39,8 +39,7 @@ public static partial class WebUiEndpointExtensions
             {
                 Log.Warning("Web UI request to {Path} rejected: neither Console:Enabled nor Console:AdminApiKey is configured", path);
                 context.Response.StatusCode = 503;
-                context.Response.ContentType = "application/json";
-                await context.Response.WriteAsJsonAsync(ErrorResponse.Of("Web UI is disabled"));
+                await ProblemJson.WriteAsync(context.Response, ErrorResponse.Of("Web UI is disabled"));
                 return;
             }
 
@@ -55,9 +54,8 @@ public static partial class WebUiEndpointExtensions
                 if (remoteIp == null || !validator.IsClientIpAllowed(remoteIp))
                 {
                     context.Response.StatusCode = 403;
-                    context.Response.ContentType = "application/json";
 
-                    await context.Response.WriteAsJsonAsync(ErrorResponse.Of("Access denied"));
+                    await ProblemJson.WriteAsync(context.Response, ErrorResponse.Of("Access denied"));
 
                     return;
                 }
@@ -105,8 +103,7 @@ public static partial class WebUiEndpointExtensions
                             Encoding.UTF8.GetBytes(headerToken), Encoding.UTF8.GetBytes(csrfCookie)))
                     {
                         context.Response.StatusCode = 403;
-                        context.Response.ContentType = "application/json";
-                        await context.Response.WriteAsJsonAsync(ErrorResponse.Of("CSRF token missing or invalid"));
+                        await ProblemJson.WriteAsync(context.Response, ErrorResponse.Of("CSRF token missing or invalid"));
                         return;
                     }
 
@@ -116,8 +113,7 @@ public static partial class WebUiEndpointExtensions
                         Log.Warning("Console account {UserId} was refused {Method} {Path}: administrator role required",
                             signedIn.UserId, context.Request.Method, path.Value);
                         context.Response.StatusCode = 403;
-                        context.Response.ContentType = "application/json";
-                        await context.Response.WriteAsJsonAsync(ErrorResponse.Of("This action needs an administrator account"));
+                        await ProblemJson.WriteAsync(context.Response, ErrorResponse.Of("This action needs an administrator account"));
                         return;
                     }
                 }

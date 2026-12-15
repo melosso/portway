@@ -60,7 +60,7 @@ public static class McpServiceExtensions
                     }
 
                     context.Response.StatusCode = StatusCodes.Status403Forbidden;
-                    await context.Response.WriteAsJsonAsync(ErrorResponse.Of("Origin not allowed"));
+                    await ProblemJson.WriteAsync(context.Response, ErrorResponse.Of("Origin not allowed"));
                 };
             });
         }

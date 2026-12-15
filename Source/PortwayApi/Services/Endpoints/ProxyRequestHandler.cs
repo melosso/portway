@@ -734,7 +734,7 @@ public sealed class ProxyRequestHandler
         {
             Log.Warning("Proxy endpoint {Endpoint} [{TraceRef}]: connected service returned {Status}", endpointName, PortwayResults.TraceRefOf(context), (int)response.StatusCode);
             context.Response.StatusCode = StatusCodes.Status502BadGateway;
-            await context.Response.WriteAsJsonAsync(ErrorResponse.Traced($"The connected service refused the request (HTTP {(int)response.StatusCode}).", PortwayResults.TraceIdOf(context)));
+            await ProblemJson.WriteAsync(context.Response, ErrorResponse.Traced($"The connected service refused the request (HTTP {(int)response.StatusCode}).", PortwayResults.TraceIdOf(context)));
             return (false, string.Empty, responseHeaders, StatusCodes.Status502BadGateway, null);
         }
 
@@ -809,7 +809,7 @@ public sealed class ProxyRequestHandler
             {
                 Log.Warning("Could not parse endpoint URL as URI: {Url}", UrlRedaction.Redact(endpointConfig.Url));
                 context.Response.StatusCode = 500;
-                await context.Response.WriteAsJsonAsync(ErrorResponse.Traced("Error processing request", PortwayResults.TraceIdOf(context)));
+                await ProblemJson.WriteAsync(context.Response, ErrorResponse.Traced("Error processing request", PortwayResults.TraceIdOf(context)));
                 return (false, string.Empty, responseHeaders, 500, null);
             }
 

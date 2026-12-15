@@ -1,6 +1,5 @@
 namespace PortwayApi.Middleware;
 
-using System.Text.Json;
 using Serilog;
 using Microsoft.Extensions.DependencyInjection;
 using PortwayApi.Auth;
@@ -8,12 +7,6 @@ using PortwayApi.Helpers;
 
 public sealed class RateLimiter
 {
-    private static readonly JsonSerializerOptions _jsonOptions = new()
-    {
-        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-    };
-
     private readonly RequestDelegate _next;
     private readonly RateLimitSettings _settings;
     private readonly IRateLimiterStore _store;
@@ -253,11 +246,10 @@ public sealed class RateLimiter
                         : "Too many requests", retryTime);
 
                 context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-                context.Response.ContentType = "application/json";
                 context.Response.Headers.Append("Retry-After", retryAfterSeconds.ToString());
                 AddRateLimitHeaders(context.Response, BlockedLease(effectiveLimit, now, retryAfterSeconds), "token", effectiveWindow, now);
 
-                await context.Response.WriteAsync(JsonSerializer.Serialize(errorObject, _jsonOptions));
+                await ProblemJson.WriteAsync(context.Response, errorObject);
                 return;
             }
         }
@@ -342,7 +334,6 @@ public sealed class RateLimiter
         var now = _timeProvider.GetUtcNow();
 
         context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-        context.Response.ContentType = "application/json";
         context.Response.Headers.Append("Retry-After", retryAfterSeconds.ToString());
         AddRateLimitHeaders(context.Response, BlockedLease(limit, now, retryAfterSeconds), resourceName, windowSeconds, now);
 
@@ -356,7 +347,7 @@ public sealed class RateLimiter
 
         var errorObject = RateLimitErrorResponse.Of("Too many requests", retryTime);
 
-        await context.Response.WriteAsync(JsonSerializer.Serialize(errorObject, _jsonOptions));
+        await ProblemJson.WriteAsync(context.Response, errorObject);
     }
 
     // Use RemoteIpAddress set by UseForwardedHeaders (direct X-Forwarded-For reads are spoofable)

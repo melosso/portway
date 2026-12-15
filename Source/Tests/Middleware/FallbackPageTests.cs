@@ -52,7 +52,7 @@ public sealed class FallbackPageTests
         var (status, contentType, body) = await RenderAsync("application/json");
 
         Assert.Equal(404, status);
-        Assert.StartsWith("application/json", contentType);
+        Assert.StartsWith("application/problem+json", contentType);
         Assert.Contains("Route not found", body);
     }
 }
