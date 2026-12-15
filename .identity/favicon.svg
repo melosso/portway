@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64">
+  <title>Portway</title>
+  <path fill="#6F2D76" fill-rule="evenodd" d="M9 8a5 5 0 0 1 5-5h20a17 17 0 0 1 0 34H21v19a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5ZM21 14h13a6 6 0 0 1 0 12H21Z"/>
+  <path fill="#DB8BE4" fill-rule="evenodd" d="M9 8a5 5 0 0 1 5-5h20a17 17 0 0 1 16 22.8L9 34ZM21 14h13a6 6 0 0 1 0 12H21Z"/>
+  <path fill="#4C1F51" d="M9 52V42l41.7-19a17 17 0 0 1-16.7 14H21v9Z"/>
+</svg>

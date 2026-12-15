@@ -499,37 +499,6 @@ aside {
     min-width: 28px;
 }
 
-.blend-hard-light {
-    mix-blend-mode: hard-light;
-}
-
-.brand-avatar-bg {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    filter: brightness(1.6);
-}
-
-@media (prefers-color-scheme: dark) {
-    .brand-avatar-bg {
-        filter: none;
-    }
-}
-
-[data-theme='light'] .brand-avatar-bg {
-    filter: brightness(1.6);
-}
-[data-theme='dark'] .brand-avatar-bg {
-    filter: none;
-}
-
-.brand-avatar-icon {
-    position: relative;
-    z-index: 1;
-    flex-shrink: 0;
-}
-
 .brand-name {
     font-size: 0.9rem;
     font-weight: 700;

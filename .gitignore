@@ -31,5 +31,6 @@ Source/coverage.runsettings
 .*/
 !.github/
 !.kb/
+!.identity/
 appsettings.overrides.json
 portway.key
