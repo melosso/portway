@@ -9,6 +9,7 @@ using Xunit;
 
 namespace PortwayApi.Tests.Middleware;
 
+[Collection("Integration")]
 public class RateLimiterTests
 {
     private const string TestAdminKey = "unit-test-admin-key-0123456789-0123456789";

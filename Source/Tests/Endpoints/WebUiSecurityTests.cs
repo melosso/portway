@@ -259,6 +259,78 @@ public class WebUiSecurityTests : IDisposable
     }
 
     [Fact]
+    public async Task SecureCookies_UseHostPrefixedSessionAndCsrfCookies()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        _ = _factory.Services;
+        using var secure = _factory.WithWebHostBuilder(b => b.ConfigureAppConfiguration(c => c.AddInMemoryCollection(
+            new Dictionary<string, string?> { ["Console:SecureCookies"] = "true" })));
+        var client = secure.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        using (var scope = secure.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PortwayApi.Auth.AuthDbContext>();
+            var admin = await db.AdminUsers.FirstAsync(u => u.Username == "admin", ct);
+            admin.PasswordHash = PortwayApi.Auth.AdminUserService.HashPassword(SeededPassword);
+            admin.MustChangePassword = false;
+            await db.SaveChangesAsync(ct);
+        }
+
+        var csrf = (await client.GetFromJsonAsync<JsonElement>("/_/api/auth/csrf", ct)).GetProperty("csrf").GetString();
+        var login = await client.PostAsJsonAsync("/_/api/auth", new { username = "admin", password = SeededPassword, csrf }, ct);
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+
+        var cookies = login.Headers.GetValues("Set-Cookie").ToList();
+        var session = Assert.Single(cookies, c => c.StartsWith("__Host-portway_auth_"));
+        Assert.Single(cookies, c => c.StartsWith("__Host-portway_csrf_"));
+        Assert.All(cookies, c =>
+        {
+            Assert.Contains("; secure", c, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("; path=/", c, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("domain=", c, StringComparison.OrdinalIgnoreCase);
+        });
+
+        using var me = new HttpRequestMessage(HttpMethod.Get, "/_/api/users/me");
+        me.Headers.Add("Cookie", session.Split(';')[0]);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(me, ct)).StatusCode);
+
+        using var unprefixed = new HttpRequestMessage(HttpMethod.Get, "/_/api/users/me");
+        unprefixed.Headers.Add("Cookie", session.Split(';')[0]["__Host-".Length..]);
+        Assert.Equal(HttpStatusCode.Found, (await client.SendAsync(unprefixed, ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task FailedSignIn_LogsNoUsername()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = CreateClient();
+        var sink = new LogCollector();
+        var previous = Serilog.Log.Logger;
+        Serilog.Log.Logger = new Serilog.LoggerConfiguration().MinimumLevel.Verbose().WriteTo.Sink(sink).CreateLogger();
+        try
+        {
+            var csrf = (await client.GetFromJsonAsync<JsonElement>("/_/api/auth/csrf", ct)).GetProperty("csrf").GetString();
+            var wrong = await client.PostAsJsonAsync("/_/api/auth", new { username = "Password-typed-as-username", password = "x", csrf }, ct);
+
+            Assert.Equal(HttpStatusCode.Unauthorized, wrong.StatusCode);
+            Assert.Contains(sink.Events, e => e.RenderMessage().Contains("Failed console sign-in"));
+            Assert.DoesNotContain(sink.Events, e => e.RenderMessage().Contains("Password-typed-as-username"));
+        }
+        finally
+        {
+            Serilog.Log.Logger = previous;
+        }
+    }
+
+    private sealed class LogCollector : Serilog.Core.ILogEventSink
+    {
+        private readonly System.Collections.Concurrent.ConcurrentQueue<Serilog.Events.LogEvent> _events = new();
+
+        public IReadOnlyCollection<Serilog.Events.LogEvent> Events => _events;
+
+        public void Emit(Serilog.Events.LogEvent logEvent) => _events.Enqueue(logEvent);
+    }
+
+    [Fact]
     public async Task SignIn_MustChangePassword_ReturnsFreshCsrfForTheChange()
     {
         var ct = TestContext.Current.CancellationToken;

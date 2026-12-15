@@ -172,6 +172,7 @@ public static partial class WebUiEndpointExtensions
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()
             ?.InformationalVersion ?? "0.0.0";
         var secureCookies = app.Configuration.GetValue<bool>("Console:SecureCookies", false);
+        SessionKeyProvider.HostPrefix = secureCookies;
 
         // audit every config change and back up files before ui writes
         var configAudit = app.Services.GetRequiredService<PortwayApi.Services.Configuration.ConfigAuditService>();

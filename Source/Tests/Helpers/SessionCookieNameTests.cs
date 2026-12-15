@@ -7,6 +7,7 @@ namespace PortwayApi.Tests.Helpers;
 /// <summary>
 /// Console cookie names are unique per signing key so instances on one host keep separate sessions
 /// </summary>
+[Collection("Integration")]
 public class SessionCookieNameTests
 {
     [Fact]
@@ -32,7 +33,14 @@ public class SessionCookieNameTests
     {
         var suffix = SessionKeyProvider.CookieSuffix(SessionKeyProvider.Key);
 
-        Assert.Equal($"portway_auth_{suffix}", SessionKeyProvider.SessionCookieName);
-        Assert.Equal($"portway_csrf_{suffix}", SessionKeyProvider.CsrfCookieName);
+        Assert.EndsWith($"portway_auth_{suffix}", SessionKeyProvider.SessionCookieName);
+        Assert.EndsWith($"portway_csrf_{suffix}", SessionKeyProvider.CsrfCookieName);
+    }
+
+    [Fact]
+    public void SecureCookieNames_HaveHostPrefix()
+    {
+        Assert.Equal("__Host-portway_auth_0123abcd", SessionKeyProvider.CookieName("portway_auth", "0123abcd", hostPrefix: true));
+        Assert.Equal("portway_auth_0123abcd", SessionKeyProvider.CookieName("portway_auth", "0123abcd", hostPrefix: false));
     }
 }

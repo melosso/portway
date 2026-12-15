@@ -85,7 +85,7 @@ public static partial class WebUiEndpointExtensions
             var account = await users.AuthenticateAsync(username, password);
             if (account is null)
             {
-                Log.Warning("Failed console sign-in for {Username} from {ClientIp}", username, clientIp);
+                Log.Warning("Failed console sign-in from {ClientIp}", clientIp);
                 return PortwayResults.MinimalError("Invalid username or password", 401);
             }
 

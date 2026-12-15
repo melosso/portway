@@ -25,10 +25,12 @@ public static class SessionKeyProvider
         }
     }
 
+    public static bool HostPrefix { get; set; }
+
     /// <summary>
     /// Console session cookie name, unique per signing key so instances on one host keep separate sessions
     /// </summary>
-    public static string SessionCookieName => $"portway_auth_{CookieSuffix(Key)}";
+    public static string SessionCookieName => CookieName("portway_auth", CookieSuffix(Key), HostPrefix);
 
     /// <summary>
     /// OIDC state cookie name, unique per signing key; ties a sign-in or link callback to the browser that started it
@@ -38,7 +40,10 @@ public static class SessionKeyProvider
     /// <summary>
     /// Console CSRF cookie name, unique per signing key
     /// </summary>
-    public static string CsrfCookieName => $"portway_csrf_{CookieSuffix(Key)}";
+    public static string CsrfCookieName => CookieName("portway_csrf", CookieSuffix(Key), HostPrefix);
+
+    internal static string CookieName(string name, string suffix, bool hostPrefix) =>
+        $"{(hostPrefix ? "__Host-" : "")}{name}_{suffix}";
 
     internal static string CookieSuffix(byte[] key) =>
         Convert.ToHexStringLower(HMACSHA256.HashData(key, "cookie-name"u8))[..8];
