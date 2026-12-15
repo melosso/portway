@@ -168,6 +168,19 @@ public partial class HttpStandardsGuardTests : ApiTestBase
         });
     }
 
+    [Fact]
+    public async Task CorsResponse_ExposesTheStandardHeaders()
+    {
+        SetAllowedEnvironments("500");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/500/files/CustomerData/list");
+        request.Headers.Add("Origin", "https://console.example");
+
+        var response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        var exposed = string.Join(",", response.Headers.GetValues("Access-Control-Expose-Headers")).Split(',', StringSplitOptions.TrimEntries);
+        Assert.All(new[] { "ETag", "Location", "Retry-After", "RateLimit", "RateLimit-Policy", "Deprecation", "Sunset", "Link" }, h => Assert.Contains(h, exposed, StringComparer.OrdinalIgnoreCase));
+    }
+
     private static string Header(HttpResponseMessage response, string name) =>
         Assert.Single(response.Headers.GetValues(name));
 

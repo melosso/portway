@@ -7,6 +7,16 @@ public static class CorsConfigurationExtensions
 {
     private const string PolicyName = "AllowConfiguredOrigins";
 
+    /// <summary>
+    /// Response headers a browser client reads for retries, caching, concurrency and lifecycle
+    /// </summary>
+    public static readonly string[] ExposedHeaders =
+    [
+        "ETag", "Location", "Retry-After", "RateLimit", "RateLimit-Policy",
+        "X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset", "X-RateLimit-Resource", "X-RateLimit-Used",
+        "Deprecation", "Sunset", "Link"
+    ];
+
     public static WebApplicationBuilder AddPortwayCors(this WebApplicationBuilder builder)
     {
         var corsOrigins = builder.Configuration.GetSection("Console:CorsOrigins").Get<string[]>() ?? [];
@@ -21,6 +31,7 @@ public static class CorsConfigurationExtensions
                         policy.WithOrigins(corsOrigins)
                               .AllowAnyMethod()
                               .AllowAnyHeader()
+                              .WithExposedHeaders(ExposedHeaders)
                               .AllowCredentials();
                     }
                     else
@@ -48,7 +59,8 @@ public static class CorsConfigurationExtensions
             {
                 corsBuilder.AllowAnyOrigin()
                            .AllowAnyMethod()
-                           .AllowAnyHeader();
+                           .AllowAnyHeader()
+                           .WithExposedHeaders(ExposedHeaders);
             });
         }
 
