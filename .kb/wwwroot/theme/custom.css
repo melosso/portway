@@ -1,6 +1,6 @@
 :root {
   --search-bg: var(--code-bg);
-  --selection: #d6def9;
+  --selection: #ecd8ef;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -12,7 +12,7 @@
     --border: #2e3038;
     --text-color: #ececf1;
     --text-muted: #a3a5b1;
-    --selection: #34447f;
+    --selection: #4c2a52;
   }
 }
 
@@ -24,7 +24,7 @@
   --border: #2e3038;
   --text-color: #ececf1;
   --text-muted: #a3a5b1;
-  --selection: #34447f;
+  --selection: #4c2a52;
 }
 
 badge[type="info"] {
