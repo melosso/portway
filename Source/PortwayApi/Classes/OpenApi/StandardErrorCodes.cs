@@ -31,9 +31,14 @@ public static class StandardErrorCodes
         }.ToFrozenDictionary();
 
     /// <summary>
+    /// Codes of the Idempotency-Key and If-Match checks on POST, PUT, PATCH, MERGE and DELETE
+    /// </summary>
+    public static readonly int[] UnsafeMethod = [409, 412, 422];
+
+    /// <summary>
     /// Every error code some operation kind documents
     /// </summary>
-    public static IEnumerable<int> All => Baseline.Concat(Additional.Values.SelectMany(codes => codes)).Distinct();
+    public static IEnumerable<int> All => Baseline.Concat(Additional.Values.SelectMany(codes => codes)).Concat(UnsafeMethod).Distinct();
 
     /// <summary>
     /// Documented status codes, ascending

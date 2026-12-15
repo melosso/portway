@@ -169,6 +169,28 @@ public partial class HttpStandardsGuardTests : ApiTestBase
     }
 
     [Fact]
+    public async Task OpenApiDocument_DocumentsIfMatchOnEveryUnsafeOperation()
+    {
+        SetAllowedEnvironments("500", "700", "Synergy", "WMS");
+        var response = await _client.GetAsync("/docs/openapi.json", TestContext.Current.CancellationToken);
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+
+        var operations = doc.RootElement.GetProperty("paths").EnumerateObject()
+            .SelectMany(p => p.Value.EnumerateObject()
+                .SelectMany(o => o.Name == "additionalOperations" ? o.Value.EnumerateObject().ToArray() : new[] { o })
+                .Where(o => o.Name.ToUpperInvariant() is "POST" or "PUT" or "PATCH" or "DELETE" or "MERGE")
+                .Select(o => (Path: p.Name, Method: o.Name, Operation: o.Value)))
+            .ToList();
+
+        Assert.Contains(operations, o => o.Method.ToUpperInvariant() == "MERGE");
+        Assert.All(operations, o =>
+        {
+            Assert.Contains(o.Operation.GetProperty("parameters").EnumerateArray(), p => p.GetProperty("name").GetString() == "If-Match" && p.GetProperty("in").GetString() == "header");
+            Assert.True(o.Operation.GetProperty("responses").TryGetProperty("412", out _), $"{o.Method} {o.Path}");
+        });
+    }
+
+    [Fact]
     public async Task CorsResponse_ExposesTheStandardHeaders()
     {
         SetAllowedEnvironments("500");

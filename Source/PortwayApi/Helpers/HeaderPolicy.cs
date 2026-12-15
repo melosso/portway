@@ -8,7 +8,7 @@ namespace PortwayApi.Helpers;
 public static class HeaderPolicy
 {
     /// <summary>
-    /// Hop-by-hop, forwarding and Content-Length headers stripped from client requests before proxying
+    /// Hop-by-hop, forwarding, Content-Length and conditional headers stripped from client requests before proxying; the gateway evaluates conditional headers against its own ETags
     /// </summary>
     public static readonly FrozenSet<string> StrippedFromClient = new[]
     {
@@ -16,7 +16,7 @@ public static class HeaderPolicy
         "TE", "Trailers", "Transfer-Encoding", "Upgrade",
         "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Forwarded-Port",
         "X-Real-IP", "X-Original-For", "Forwarded",
-        "Content-Length",
+        "Content-Length", "If-Match", "If-None-Match",
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
