@@ -76,20 +76,27 @@ An empty `Redis:ConnectionString` reuses the [caching](/reference/caching) conne
 
 ```http
 HTTP/1.1 429 Too Many Requests
+Content-Type: application/problem+json
 Retry-After: 45
+RateLimit-Policy: "token";q=100;w=60
+RateLimit: "token";r=0;t=45
 X-RateLimit-Limit: 100
 X-RateLimit-Remaining: 0
 X-RateLimit-Reset: 1616161616
 X-RateLimit-Resource: token
 
 {
+  "type": "about:blank",
+  "title": "Too Many Requests",
+  "status": 429,
+  "detail": "Too many requests",
+  "success": false,
   "error": "Too many requests",
-  "retrytime": "2024-03-07T12:34:56Z",
-  "success": false
+  "retrytime": "2024-03-07T12:34:56Z"
 }
 ```
 
-`Retry-After` is the wait in seconds; `retrytime` is the same moment as an ISO timestamp. Clients retry after `Retry-After`. Successful responses also include the `X-RateLimit-*` headers. Header reference: [Headers](/reference/headers).
+`Retry-After` is the wait in seconds; `retrytime` is the same moment as an ISO timestamp. Clients retry after `Retry-After`. Successful responses also include `RateLimit` and `RateLimit-Policy`. The `X-RateLimit-*` headers are deprecated. Header reference: [Headers](/reference/headers).
 
 An IP address that exceeds its bucket is blocked for the full window. For a token, the block duration doubles with each consecutive violation after the third, up to one hour.
 

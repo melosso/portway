@@ -74,7 +74,23 @@ Proxy endpoints forward these methods unchanged unless a translation applies.
 
 ## Retrying writes
 
-The gateway doesn't accept an `Idempotency-Key` header. A repeated write will trigger the same event:
+Send an `Idempotency-Key` header with `POST`, `PATCH` and `MERGE` to retry safely after a timeout or a lost connection. Use a new unique value, such as a UUID, for each change:
+
+```http
+POST /api/prod/Orders
+Idempotency-Key: 8e03978e-40d5-43e8-bc93-6894a57f9324
+```
+
+A retry with the same key and token returns the first response for 24 hours and makes no second change. This works the same on every endpoint type.
+
+| Retry with the same key | Response |
+|---|---|
+| Same request | The first response |
+| Different body or URL | `422` |
+| First request in progress | `409`; retry after it completes |
+| First request returned `5xx` | Runs again |
+
+Without an `Idempotency-Key`, a repeated write triggers the same event again:
 
 | Endpoint | Repeated request |
 |---|---|
@@ -84,7 +100,21 @@ The gateway doesn't accept an `Idempotency-Key` header. A repeated write will tr
 | Composite | Every step runs again. Steps are not a transaction ([Composite Endpoints](/guide/endpoints-composite)) |
 | Webhook | `Deduplicate: true` stores a delivery once ([Webhook Endpoints](/guide/endpoints-webhook#deduplication)) |
 
-Retry a `POST` after a timeout or a `5xx` response if the endpoint returns `409` for a duplicate, or after the client reads the record.
+## Preventing lost updates
+
+Send the `ETag` from a `GET` in an `If-Match` header with `PUT`, `PATCH`, `MERGE`, `DELETE` or `POST`. The change runs only while the record is unchanged. If someone else changed it first, the response is `412`; read the record again and retry:
+
+```http
+GET /api/prod/Products/5
+ETag: "33a64df5..."
+
+PATCH /api/prod/Products/5
+If-Match: "33a64df5..."
+```
+
+`If-Match: *` requires that the record exists. Composite and webhook endpoints have no `GET` and return `412` for every `If-Match`. Changes made directly in the database or the connected service, outside Portway, are detected after the cached response expires ([Caching](/reference/caching)).
+
+With more than one Portway instance, set `Caching:ProviderType` to `Redis` so retries and conditional writes are coordinated across instances.
 
 ## MERGE and method translation
 

@@ -14,6 +14,8 @@ description: "Request and response headers Portway reads or writes: authenticati
 | `Accept` | No | Response format for content negotiation |
 | `Accept-Encoding` | No | `br` or `gzip` response compression |
 | `If-None-Match` | No | ETag revalidation |
+| `If-Match` | No | `ETag` from a previous GET. A change runs only while the record is unchanged; otherwise `412` ([Retrying writes](/reference/http-methods#retrying-writes)) |
+| `Idempotency-Key` | No | Unique key on `POST`, `PATCH` and `MERGE`. A retry with the same key returns the first response ([Retrying writes](/reference/http-methods#retrying-writes)) |
 | Tenant headers | On endpoints with `Tenancy` | Header names from the endpoint's `Tenancy` ([Tenant headers](/guide/tenant-headers)) |
 
 ## Proxy forwarding
@@ -25,6 +27,7 @@ Client headers are forwarded to proxy upstreams, except:
 | `Host`, `Connection`, `Keep-Alive`, `Proxy-Authenticate`, `Proxy-Authorization`, `TE`, `Trailers`, `Transfer-Encoding`, `Upgrade` | Not forwarded (hop-by-hop) |
 | `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Forwarded-Port`, `X-Real-IP`, `X-Original-For`, `Forwarded` | Not forwarded; `X-Forwarded-For` is set from the verified client address |
 | `Content-Length` | Recomputed |
+| `If-Match`, `If-None-Match` | Not forwarded; Portway checks both against its own `ETag` |
 | Environment `Headers` and endpoint `HttpMethodAppendHeaders` | Configured value replaces the client value |
 | Tenant headers | Inbound header removed; the upstream header is set to the tenant value |
 
@@ -49,12 +52,16 @@ Responses under `/_` also include `Cross-Origin-Opener-Policy: same-origin` and 
 
 | Header | Description | Example |
 |---|---|---|
+| `RateLimit-Policy` | Limit that applies (`ip` or `token`), requests per window (`q`) and window in seconds (`w`) | `"token";q=100;w=60` |
+| `RateLimit` | Remaining requests (`r`) and seconds until the limit is full again (`t`) | `"token";r=95;t=3` |
 | `X-RateLimit-Limit` | Requests per window | `100` |
 | `X-RateLimit-Remaining` | Remaining requests | `95` |
 | `X-RateLimit-Reset` | Unix time of full replenishment | `1616161616` |
 | `X-RateLimit-Resource` | Limit that produced the values: `ip` or `token` | `token` |
 | `X-RateLimit-Used` | Requests used in the window | `5` |
 | `Retry-After` | Seconds until retry; Sent with `429` | `60` |
+
+The `X-RateLimit-*` headers are deprecated and removed in a later release. Read `RateLimit` and `RateLimit-Policy` instead.
 
 ## Caching headers
 
@@ -75,7 +82,7 @@ Responses are compressed with Brotli (`br`) or Gzip (`gzip`) according to `Accep
 
 ## CORS
 
-Outside Development, Portway allows cross-origin requests from `Console:CorsOrigins`, with any method and header and with credentials. Without configured origins, cross-origin requests are refused. In Development, any origin is allowed.
+Outside Development, Portway allows cross-origin requests from `Console:CorsOrigins`, with any method and header and with credentials. Browser clients can read `ETag`, `Location`, `Retry-After`, the rate limiting headers, `Deprecation`, `Sunset` and `Link`. Without configured origins, cross-origin requests are refused. In Development, any origin is allowed.
 
 ## Related topics
 
