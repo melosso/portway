@@ -277,6 +277,18 @@ public static class StandardResponses
                 {
                     Description = "Seconds to wait before retrying",
                     Schema = new OpenApiSchema { Type = JsonSchemaType.Integer }
+                },
+                ["RateLimit-Policy"] = new OpenApiHeader
+                {
+                    Description = "Quota policy as a structured field: \"ip\" or \"token\", q the request quota, w the window in seconds (draft-ietf-httpapi-ratelimit-headers)",
+                    Schema = new OpenApiSchema { Type = JsonSchemaType.String },
+                    Example = JsonValue.Create("\"token\";q=1000;w=60")
+                },
+                ["RateLimit"] = new OpenApiHeader
+                {
+                    Description = "Current quota as a structured field: r the remaining requests, t the seconds until the quota resets (draft-ietf-httpapi-ratelimit-headers)",
+                    Schema = new OpenApiSchema { Type = JsonSchemaType.String },
+                    Example = JsonValue.Create("\"token\";r=0;t=42")
                 }
             },
             _ => null

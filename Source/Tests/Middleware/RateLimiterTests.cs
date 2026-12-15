@@ -245,6 +245,8 @@ public class RateLimiterTests
         Assert.Equal("1", ctx.Response.Headers["X-RateLimit-Limit"].ToString());
         Assert.Equal("0", ctx.Response.Headers["X-RateLimit-Remaining"].ToString());
         Assert.Equal("token", ctx.Response.Headers["X-RateLimit-Resource"].ToString());
+        Assert.Equal("\"token\";q=1;w=60", ctx.Response.Headers["RateLimit-Policy"].ToString());
+        Assert.Matches("^\"token\";r=0;t=[0-9]+$", ctx.Response.Headers["RateLimit"].ToString());
         Assert.False(string.IsNullOrEmpty(ctx.Response.Headers.RetryAfter.ToString()));
         Assert.False(string.IsNullOrEmpty(ctx.Response.Headers["X-RateLimit-Reset"].ToString()));
     }

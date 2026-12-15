@@ -161,7 +161,7 @@ public sealed class RateLimiter
 
                 // Always respond with 429, but don't always log
                 int retryAfterSeconds = (int)(blockInfo.BlockedUntil - now).TotalSeconds;
-                await RespondWithRateLimit(context, clientIp, retryAfterSeconds, _settings.IpLimit, "ip", shouldLog);
+                await RespondWithRateLimit(context, clientIp, retryAfterSeconds, _settings.IpLimit, _settings.IpWindowSeconds, "ip", shouldLog);
                 return;
             }
             else
@@ -182,13 +182,14 @@ public sealed class RateLimiter
             _state.BlockedIps[clientIp] = (blockedUntil, now); // Log this first violation
 
             Log.Warning("IP {IP} has exceeded rate limit, blocking for {Seconds}s", clientIp, _settings.IpWindowSeconds);
-            await RespondWithRateLimit(context, clientIp, _settings.IpWindowSeconds, _settings.IpLimit, "ip", true);
+            await RespondWithRateLimit(context, clientIp, _settings.IpWindowSeconds, _settings.IpLimit, _settings.IpWindowSeconds, "ip", true);
             return;
         }
 
         // Extract token for rate limiting (auth is enforced by TokenAuthMiddleware)
         string? token = null;
         RateLimitLease? tokenLease = null;
+        var tokenWindow = 0;
         if (context.Request.Headers.TryGetValue("Authorization", out var authHeader))
         {
             var auth = authHeader.ToString();
@@ -213,13 +214,14 @@ public sealed class RateLimiter
                 Log.Warning("Token {MaskedToken} is blocked for {Seconds} more seconds",
                     maskedToken, remainingSeconds);
 
-                await RespondWithRateLimit(context, maskedToken, remainingSeconds, effectiveLimit, "token", true);
+                await RespondWithRateLimit(context, maskedToken, remainingSeconds, effectiveLimit, effectiveWindow, "token", true);
                 return;
             }
 
             // Limit and window are part of the bucket key so a changed override starts a fresh bucket
             var lease = await _store.TryConsumeAsync($"{tokenKey}:{effectiveLimit}:{effectiveWindow}", effectiveLimit, effectiveWindow, context.RequestAborted);
             tokenLease = lease;
+            tokenWindow = effectiveWindow;
 
             if (!lease.Allowed)
             {
@@ -253,7 +255,7 @@ public sealed class RateLimiter
                 context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
                 context.Response.ContentType = "application/json";
                 context.Response.Headers.Append("Retry-After", retryAfterSeconds.ToString());
-                AddRateLimitHeaders(context.Response, BlockedLease(effectiveLimit, now, retryAfterSeconds), "token");
+                AddRateLimitHeaders(context.Response, BlockedLease(effectiveLimit, now, retryAfterSeconds), "token", effectiveWindow, now);
 
                 await context.Response.WriteAsync(JsonSerializer.Serialize(errorObject, _jsonOptions));
                 return;
@@ -265,9 +267,9 @@ public sealed class RateLimiter
         {
             // Report the most restrictive lease: token when present, IP otherwise
             if (tokenLease is { } tl)
-                AddRateLimitHeaders(context.Response, tl, "token");
+                AddRateLimitHeaders(context.Response, tl, "token", tokenWindow, _timeProvider.GetUtcNow());
             else
-                AddRateLimitHeaders(context.Response, ipLease, "ip");
+                AddRateLimitHeaders(context.Response, ipLease, "ip", _settings.IpWindowSeconds, _timeProvider.GetUtcNow());
 
             return Task.CompletedTask;
         });
@@ -324,8 +326,10 @@ public sealed class RateLimiter
     private static RateLimitLease BlockedLease(int limit, DateTimeOffset now, int retryAfterSeconds)
         => new(false, limit, 0, now.AddSeconds(retryAfterSeconds).ToUnixTimeSeconds());
 
-    private static void AddRateLimitHeaders(HttpResponse response, RateLimitLease lease, string resourceName)
+    private static void AddRateLimitHeaders(HttpResponse response, RateLimitLease lease, string resourceName, int windowSeconds, DateTimeOffset now)
     {
+        response.Headers["RateLimit-Policy"] = $"\"{resourceName}\";q={lease.Limit};w={windowSeconds}";
+        response.Headers["RateLimit"] = $"\"{resourceName}\";r={lease.Remaining};t={Math.Max(0, lease.ResetUnixSeconds - now.ToUnixTimeSeconds())}";
         response.Headers["X-RateLimit-Limit"] = lease.Limit.ToString();
         response.Headers["X-RateLimit-Remaining"] = lease.Remaining.ToString();
         response.Headers["X-RateLimit-Reset"] = lease.ResetUnixSeconds.ToString();
@@ -333,14 +337,14 @@ public sealed class RateLimiter
         response.Headers["X-RateLimit-Used"] = (lease.Limit - lease.Remaining).ToString();
     }
 
-    private async Task RespondWithRateLimit(HttpContext context, string identifier, int retryAfterSeconds, int limit, string resourceName, bool log)
+    private async Task RespondWithRateLimit(HttpContext context, string identifier, int retryAfterSeconds, int limit, int windowSeconds, string resourceName, bool log)
     {
         var now = _timeProvider.GetUtcNow();
 
         context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
         context.Response.ContentType = "application/json";
         context.Response.Headers.Append("Retry-After", retryAfterSeconds.ToString());
-        AddRateLimitHeaders(context.Response, BlockedLease(limit, now, retryAfterSeconds), resourceName);
+        AddRateLimitHeaders(context.Response, BlockedLease(limit, now, retryAfterSeconds), resourceName, windowSeconds, now);
 
         var retryTime = now.AddSeconds(retryAfterSeconds).ToString("o");
 
