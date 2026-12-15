@@ -149,14 +149,14 @@ public partial class HttpStandardsGuardTests : ApiTestBase
     }
 
     [Fact]
-    public async Task OpenApiDocument_DocumentsIdempotencyKeyOnEveryPostAndPatch()
+    public async Task OpenApiDocument_DocumentsIdempotencyKeyOnEveryPostPatchAndMerge()
     {
         SetAllowedEnvironments("500", "700", "Synergy", "WMS");
         var response = await _client.GetAsync("/docs/openapi.json", TestContext.Current.CancellationToken);
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
         var operations = doc.RootElement.GetProperty("paths").EnumerateObject()
-            .SelectMany(p => p.Value.EnumerateObject().Where(o => o.Name is "post" or "patch").Select(o => (Path: p.Name, Operation: o.Value)))
+            .SelectMany(p => p.Value.EnumerateObject().SelectMany(o => o.Name == "additionalOperations" ? o.Value.EnumerateObject().ToArray() : new[] { o }).Where(o => o.Name.ToUpperInvariant() is "POST" or "PATCH" or "MERGE").Select(o => (Path: p.Name, Operation: o.Value)))
             .ToList();
 
         Assert.NotEmpty(operations);

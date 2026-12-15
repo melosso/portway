@@ -169,6 +169,69 @@ public sealed class EndpointTypeStandardsTests : ApiTestBase, IDisposable
         Assert.DoesNotContain(_upstream.Requests, r => r.StartsWith("/step"));
     }
 
+    [Fact]
+    public async Task ProxyUpstreamRefusal_IsProblemJson()
+    {
+        _upstream.ResponseStatus = 401;
+
+        var response = await _client.GetAsync(Proxy, TestContext.Current.CancellationToken);
+
+        await AssertProblem(response, HttpStatusCode.BadGateway);
+    }
+
+    [Fact]
+    public async Task CompositeStepFailure_IsProblemJson()
+    {
+        _upstream.ResponseStatus = 500;
+        _upstream.ResponseBody = "{}";
+
+        var response = await Send(HttpMethod.Post, Composite, Json("{\"a\":1}"));
+
+        using var body = await AssertProblem(response, HttpStatusCode.InternalServerError);
+        Assert.Equal("Only", body.RootElement.GetProperty("step").GetString());
+    }
+
+    [Theory]
+    [InlineData($"/api/{Env}/StdHooks/Hooks/Unknown", "POST", HttpStatusCode.NotFound)]
+    [InlineData($"{Files}/missing-file-id", "GET", HttpStatusCode.BadRequest)]
+    [InlineData($"/api/{Env}/Masterdata/CostCenters?$search=x", "GET", HttpStatusCode.BadRequest)]
+    public async Task EndpointTypeErrors_AreProblemJson(string url, string method, HttpStatusCode status)
+    {
+        var response = await Send(new HttpMethod(method), url, Json("{\"a\":1}"));
+
+        await AssertProblem(response, status);
+    }
+
+    [Fact]
+    public async Task PortwayBuiltSuccessBodies_HaveSuccessTrue()
+    {
+        var bodies = new[]
+        {
+            await Send(HttpMethod.Post, Composite, Json("{\"a\":1}")),
+            await Send(HttpMethod.Post, Webhook, Json("{\"a\":1}")),
+            await Send(HttpMethod.Post, Files, Upload()),
+            await _client.GetAsync($"{Files}/list", TestContext.Current.CancellationToken),
+        };
+
+        foreach (var response in bodies)
+        {
+            Assert.True(response.IsSuccessStatusCode, response.RequestMessage?.RequestUri?.ToString());
+            using var body = JsonDocument.Parse(await Body(response));
+            Assert.True(body.RootElement.GetProperty("success").GetBoolean(), response.RequestMessage?.RequestUri?.ToString());
+        }
+    }
+
+    private static async Task<JsonDocument> AssertProblem(HttpResponseMessage response, HttpStatusCode status)
+    {
+        Assert.Equal(status, response.StatusCode);
+        Assert.Equal(PortwayApi.Helpers.ProblemJson.MediaType, response.Content.Headers.ContentType?.MediaType);
+        var body = JsonDocument.Parse(await Body(response));
+        Assert.Equal((int)status, body.RootElement.GetProperty("status").GetInt32());
+        Assert.False(body.RootElement.GetProperty("success").GetBoolean());
+        Assert.Equal(body.RootElement.GetProperty("error").GetString(), body.RootElement.GetProperty("detail").GetString());
+        return body;
+    }
+
     private async Task<string> ETag(string url)
     {
         var response = await _client.GetAsync(url, TestContext.Current.CancellationToken);

@@ -5,7 +5,7 @@ using Microsoft.OpenApi;
 using PortwayApi.Middleware;
 
 /// <summary>
-/// Documents the optional If-Match header on every unsafe operation and the Idempotency-Key header on every POST and PATCH, with the codes of both checks
+/// Documents the optional If-Match header on every unsafe operation and the Idempotency-Key header on every POST, PATCH and MERGE, with the codes of both checks
 /// </summary>
 public sealed class UnsafeMethodDocumentFilter : IOpenApiDocumentTransformer
 {
@@ -13,7 +13,7 @@ public sealed class UnsafeMethodDocumentFilter : IOpenApiDocumentTransformer
     {
         foreach (var (method, operation) in (document.Paths ?? []).Values.SelectMany(p => p.Operations ?? []))
         {
-            var idempotent = method == HttpMethod.Post || method == HttpMethod.Patch;
+            var idempotent = method == HttpMethod.Post || method == HttpMethod.Patch || method.Method == "MERGE";
             if (!idempotent && method != HttpMethod.Put && method != HttpMethod.Delete && method.Method != "MERGE")
                 continue;
 

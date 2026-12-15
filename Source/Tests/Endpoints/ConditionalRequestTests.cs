@@ -43,7 +43,7 @@ public sealed class ConditionalRequestTests : ApiTestBase, IDisposable
             DatabaseObjectName = "Orders",
             DatabaseObjectType = "Table",
             AllowedEnvironments = new[] { Env },
-            AllowedMethods = new[] { "GET", "POST", "PUT", "PATCH", "DELETE" },
+            AllowedMethods = new[] { "GET", "POST", "PUT", "PATCH", "MERGE", "DELETE" },
             WriteMode = "Table",
             PrimaryKey = "Id",
             AllowedColumns = new[] { "Id", "Total" },
@@ -166,6 +166,45 @@ public sealed class ConditionalRequestTests : ApiTestBase, IDisposable
         Assert.Equal(HttpStatusCode.OK, current.StatusCode);
     }
 
+    [Fact]
+    public async Task SqlPost_RepeatedKey_InsertsOneRow()
+    {
+        var first = await Send(HttpMethod.Post, Orders, null, Json(new { Total = 50 }), key: "sql-post");
+        var second = await Send(HttpMethod.Post, Orders, null, Json(new { Total = 50 }), key: "sql-post");
+
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), await second.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(1, await Count(50));
+    }
+
+    [Theory]
+    [InlineData("PATCH")]
+    [InlineData("MERGE")]
+    public async Task SqlUpdate_RepeatedKey_IsReplayedWithoutWriting(string method)
+    {
+        var first = await Send(new HttpMethod(method), $"{Orders}/1", null, Json(new { Id = 1, Total = 30 }), key: $"sql-{method}");
+        await using (var connection = new SqliteConnection($"Data Source={_dbPath}"))
+            await connection.ExecuteAsync("UPDATE Orders SET Total = 31 WHERE Id = 1");
+
+        var second = await Send(new HttpMethod(method), $"{Orders}/1", null, Json(new { Id = 1, Total = 30 }), key: $"sql-{method}");
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(first.StatusCode, second.StatusCode);
+        Assert.Equal(31, await Total(1));
+    }
+
+    [Fact]
+    public async Task IdempotencyReplay_PrecedesTheIfMatchCheck()
+    {
+        var etag = await ETag($"{Orders}/2");
+        var first = await Send(HttpMethod.Patch, $"{Orders}/2", etag, Json(new { Id = 2, Total = 25 }), key: "sql-replay-if-match");
+
+        var retry = await Send(HttpMethod.Patch, $"{Orders}/2", etag, Json(new { Id = 2, Total = 25 }), key: "sql-replay-if-match");
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+    }
+
     [Theory]
     [InlineData("\"a\"", "\"a\"", true)]
     [InlineData("\"b\", \"a\"", "\"a\"", true)]
@@ -196,11 +235,19 @@ public sealed class ConditionalRequestTests : ApiTestBase, IDisposable
         return await connection.ExecuteScalarAsync<int>("SELECT Total FROM Orders WHERE Id = @id", new { id });
     }
 
-    private async Task<HttpResponseMessage> Send(HttpMethod method, string url, string? ifMatch, HttpContent? body = null)
+    private async Task<int> Count(int total)
+    {
+        await using var connection = new SqliteConnection($"Data Source={_dbPath}");
+        return await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM Orders WHERE Total = @total", new { total });
+    }
+
+    private async Task<HttpResponseMessage> Send(HttpMethod method, string url, string? ifMatch, HttpContent? body = null, string? key = null)
     {
         using var request = new HttpRequestMessage(method, url) { Content = body };
         if (ifMatch is not null)
             request.Headers.TryAddWithoutValidation("If-Match", ifMatch);
+        if (key is not null)
+            request.Headers.TryAddWithoutValidation(IdempotencyMiddleware.HeaderName, key);
         return await _client.SendAsync(request, TestContext.Current.CancellationToken);
     }
 

@@ -8,7 +8,7 @@ using PortwayApi.Services.Caching;
 namespace PortwayApi.Middleware;
 
 /// <summary>
-/// Idempotency-Key on POST and PATCH /api requests (draft-ietf-httpapi-idempotency-key-header): the first response below 500 is stored for a day and replayed for a retry with the same key, token and request
+/// Idempotency-Key on POST, PATCH and MERGE /api requests (draft-ietf-httpapi-idempotency-key-header): the first response below 500 is stored for a day and replayed for a retry with the same key, token and request
 /// </summary>
 public sealed class IdempotencyMiddleware
 {
@@ -34,7 +34,7 @@ public sealed class IdempotencyMiddleware
     public async Task InvokeAsync(HttpContext context)
     {
         var request = context.Request;
-        if (!(HttpMethods.IsPost(request.Method) || HttpMethods.IsPatch(request.Method))
+        if (!(HttpMethods.IsPost(request.Method) || HttpMethods.IsPatch(request.Method) || string.Equals(request.Method, "MERGE", StringComparison.OrdinalIgnoreCase))
             || !request.Path.StartsWithSegments("/api")
             || !request.Headers.TryGetValue(HeaderName, out var values))
         {
