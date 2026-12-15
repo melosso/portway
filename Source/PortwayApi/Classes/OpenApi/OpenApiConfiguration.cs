@@ -166,6 +166,7 @@ public static class OpenApiConfiguration
                 options.AddDocumentTransformer(EndpointStateDocumentFilter.Deprecated());
                 options.AddDocumentTransformer(EndpointStateDocumentFilter.Disabled());
                 options.AddDocumentTransformer<TenancyDocumentFilter>();
+                options.AddDocumentTransformer<IdempotencyKeyDocumentFilter>();
                 options.AddDocumentTransformer<TableValuedFunctionDocumentFilter>();
                 options.AddDocumentTransformer<ConfigExampleDocumentFilter>();
                 options.AddDocumentTransformer<ScalarExtensionDocumentFilter>();

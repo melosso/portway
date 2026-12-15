@@ -148,6 +148,26 @@ public partial class HttpStandardsGuardTests : ApiTestBase
         Assert.True(headers.TryGetProperty("RateLimit", out _));
     }
 
+    [Fact]
+    public async Task OpenApiDocument_DocumentsIdempotencyKeyOnEveryPostAndPatch()
+    {
+        SetAllowedEnvironments("500", "700", "Synergy", "WMS");
+        var response = await _client.GetAsync("/docs/openapi.json", TestContext.Current.CancellationToken);
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+
+        var operations = doc.RootElement.GetProperty("paths").EnumerateObject()
+            .SelectMany(p => p.Value.EnumerateObject().Where(o => o.Name is "post" or "patch").Select(o => (Path: p.Name, Operation: o.Value)))
+            .ToList();
+
+        Assert.NotEmpty(operations);
+        Assert.All(operations, o =>
+        {
+            Assert.Contains(o.Operation.GetProperty("parameters").EnumerateArray(), p => p.GetProperty("name").GetString() == IdempotencyMiddleware.HeaderName && p.GetProperty("in").GetString() == "header");
+            Assert.True(o.Operation.GetProperty("responses").TryGetProperty("409", out _), o.Path);
+            Assert.True(o.Operation.GetProperty("responses").TryGetProperty("422", out _), o.Path);
+        });
+    }
+
     private static string Header(HttpResponseMessage response, string name) =>
         Assert.Single(response.Headers.GetValues(name));
 

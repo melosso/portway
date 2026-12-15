@@ -42,6 +42,11 @@ public sealed class CacheManager : ICacheProvider
     public string ProviderType => _provider.ProviderType;
 
     /// <summary>
+    /// The configured provider, available when response caching is disabled
+    /// </summary>
+    public ICacheProvider Provider => _provider;
+
+    /// <summary>
     /// Whether the cache provider is connected
     /// </summary>
     public bool IsConnected => _provider.IsConnected;

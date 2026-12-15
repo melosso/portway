@@ -211,6 +211,7 @@ try
     // Strong ETags on GET /api responses; If-None-Match revalidation returns 304
     app.UseETagCaching();
     app.UseRequestTrafficLogging();
+    app.UseIdempotencyKeys();
     app.UseRouting();
 
     // Initialise mcp.db unconditionally so the setup wizard works before Mcp:Enabled is true
