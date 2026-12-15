@@ -96,7 +96,7 @@ X-RateLimit-Resource: token
 }
 ```
 
-`Retry-After` is the wait in seconds; `retrytime` is the same moment as an ISO timestamp. Clients retry after `Retry-After`. Successful responses also include `RateLimit` and `RateLimit-Policy`. The `X-RateLimit-*` headers are deprecated. Header reference: [Headers](/reference/headers).
+`Retry-After` is the wait in seconds; `retrytime` is the same moment as an ISO timestamp. Clients retry after `Retry-After`. Successful responses include `RateLimit` and `RateLimit-Policy`. `X-RateLimit-*` headers are deprecated. Header reference: [Headers](/reference/headers).
 
 An IP address that exceeds its bucket is blocked for the full window. For a token, the block duration doubles with each consecutive violation after the third, up to one hour.
 

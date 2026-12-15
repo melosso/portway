@@ -49,19 +49,19 @@ Unauthenticated paths: `/health`, `/health/live` and the Prometheus scrape path.
 | 403 | The token does not grant access to the endpoint, environment or tenant |
 | 404 | The endpoint or record does not exist |
 | 406 | The `Accept` header does not include the content type of the static endpoint |
-| 409 | The uploaded file already exists (`overwrite=true` replaces it), or a request with the same `Idempotency-Key` is in progress |
-| 412 | The `If-Match` header does not match the current `ETag`. Read the record again and retry |
+| 409 | The file already exists (`overwrite=true` replaces it), or a request with the same `Idempotency-Key` is in progress |
+| 412 | `If-Match` does not match the current `ETag` |
 | 413 | The request body exceeds the size limit of the endpoint |
 | 415 | The endpoint does not accept the request content type or file extension |
 | 416 | The `Range` header requests bytes beyond the end of the file |
-| 422 | The request body fails validation (`details` contains each failed field), or an `Idempotency-Key` was used for a different request |
+| 422 | The request body fails validation (`details` contains each failed field), or the `Idempotency-Key` belongs to a different request |
 | 429 | The client exceeded the rate limit. `Retry-After` contains the wait in seconds |
 | 500 | The request failed on the server. `traceId` identifies the log entry |
 | 503 | The endpoint is disabled (`Enabled: false`) |
 
 ## Error format
 
-Errors share one format on every endpoint type: RFC 9457 problem details with the content type `application/problem+json`. `success` and `error` are present on every error:
+Errors on every endpoint type are RFC 9457 problem details (`application/problem+json`) and include `success` and `error`:
 
 ```json
 {
