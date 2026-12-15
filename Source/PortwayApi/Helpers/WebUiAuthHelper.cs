@@ -14,6 +14,9 @@ public static class WebUiAuthHelper
     private const int MaxFailuresPerClient = 50;
     private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(30);
 
+    private const int MaxFailuresPerAccount = 30;
+    private static readonly TimeSpan AccountLockoutDuration = TimeSpan.FromMinutes(15);
+
     // client ip, or client ip plus account, to failures in the current window
     private static readonly ConcurrentDictionary<string, (int Failures, DateTime? LockedUntil, DateTime WindowStart)> _failedAttempts = new();
 
@@ -33,7 +36,9 @@ public static class WebUiAuthHelper
     /// Counts an attempt for the client and the account before the password is checked; returns the block reason, or null when allowed. Call ClearFailedAttempts with the same arguments on success
     /// </summary>
     public static string? BeginAttempt(string clientIp, string account) =>
-        Count(clientIp, MaxFailuresPerClient) ?? Count(AccountKey(clientIp, account), MaxFailuresBeforeLockout);
+        Count(clientIp, MaxFailuresPerClient, LockoutDuration)
+        ?? Count(AccountKey(clientIp, account), MaxFailuresBeforeLockout, LockoutDuration)
+        ?? Count(AccountKey("*", account), MaxFailuresPerAccount, AccountLockoutDuration);
 
     /// <summary>
     /// Clears the account count and returns the attempt to the client count after successful auth
@@ -41,6 +46,7 @@ public static class WebUiAuthHelper
     public static void ClearFailedAttempts(string clientIp, string account)
     {
         _failedAttempts.TryRemove(AccountKey(clientIp, account), out _);
+        _failedAttempts.TryRemove(AccountKey("*", account), out _);
         _failedAttempts.AddOrUpdate(
             clientIp,
             _ => (0, null, DateTime.UtcNow),
@@ -51,7 +57,7 @@ public static class WebUiAuthHelper
     internal static string AccountKey(string clientIp, string account) =>
         $"{clientIp}\n{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(account.ToLowerInvariant())))}";
 
-    private static string? Count(string key, int limit)
+    private static string? Count(string key, int limit, TimeSpan duration)
     {
         var now = DateTime.UtcNow;
         string? reason = null;
@@ -65,13 +71,13 @@ public static class WebUiAuthHelper
                 reason = null;
                 if (existing.LockedUntil > now)
                 {
-                    reason = $"Too many failed attempts. Try again in {(int)(existing.LockedUntil.Value - now).TotalMinutes} minutes.";
+                    reason = $"Too many failed attempts. Try again in {(int)Math.Ceiling((existing.LockedUntil.Value - now).TotalMinutes)} minutes.";
                     return existing;
                 }
 
-                var expired = existing.LockedUntil.HasValue || now - existing.WindowStart > LockoutDuration;
+                var expired = existing.LockedUntil.HasValue || now - existing.WindowStart > duration;
                 var attempts = expired ? 1 : existing.Failures + 1;
-                return (attempts, attempts >= limit ? now.Add(LockoutDuration) : null, expired ? now : existing.WindowStart);
+                return (attempts, attempts >= limit ? now.Add(duration) : null, expired ? now : existing.WindowStart);
             });
 
         return reason;
