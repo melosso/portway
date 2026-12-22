@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Builder;
 using PortwayApi.Auth;
 using PortwayApi.Classes.WebUi;
 using PortwayApi.Helpers;
+using Serilog;
 
 
 public static partial class WebUiEndpointExtensions
@@ -43,7 +44,13 @@ public static partial class WebUiEndpointExtensions
 
         app.MapPost("/_/api/tokens", async (HttpContext context, TokenService tokenService) =>
         {
-            var request = await context.Request.ReadFromJsonAsync<TokenCreateRequest>();
+            TokenCreateRequest? request;
+            try { request = await context.Request.ReadFromJsonAsync<TokenCreateRequest>(); }
+            catch (JsonException ex)
+            {
+                Log.Debug("Token create request refused: {Message}", ex.Message);
+                return PortwayResults.MinimalError("Invalid JSON body or unknown field. Accepted fields: username, description, allowed_scopes, allowed_environments, allowed_tenants, expires_in_days, rate_limit_requests, rate_limit_window_seconds", 400);
+            }
             if (request is null)
                 return PortwayResults.MinimalError("username is required", 400);
             var error = await UiValidationHelper.FirstErrorAsync(request, context.RequestServices, context.RequestAborted);

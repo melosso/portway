@@ -2515,4 +2515,23 @@ public class WebUiSecurityTests : IDisposable
         Assert.Equal(2, cookies.Count);
         Assert.All(cookies, c => Assert.Equal(secure, c!.Contains("secure", StringComparison.OrdinalIgnoreCase)));
     }
+
+    [Theory]
+    [InlineData("""{"username":"typo-token","scopes":"CRM/Accounts"}""")]
+    [InlineData("""{"username":"typo-token","allowed_enviroments":"500"}""")]
+    [InlineData("{not json")]
+    public async Task TokenCreate_WithUnknownFieldOrMalformedBody_Returns400(string body)
+    {
+        var client = CreateClient();
+        var (authCookie, csrfCookie) = await LoginAsync(client);
+        var request = AuthedRequest(HttpMethod.Post, "/_/api/tokens", authCookie, csrfCookie);
+        request.Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var tokens = await (await client.SendAsync(AuthedRequest(HttpMethod.Get, "/_/api/tokens", authCookie), TestContext.Current.CancellationToken))
+            .Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        Assert.DoesNotContain(tokens.EnumerateArray(), t => t.GetProperty("username").GetString() == "typo-token");
+    }
 }

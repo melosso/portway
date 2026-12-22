@@ -9,6 +9,7 @@ using PortwayApi.Helpers;
 /// <summary>
 /// Token creation payload for the web UI, duplicate names are rejected via async validation
 /// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class TokenCreateRequest : IAsyncValidatableObject
 {
     [JsonPropertyName("username")]
