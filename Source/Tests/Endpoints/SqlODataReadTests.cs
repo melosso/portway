@@ -265,4 +265,26 @@ public sealed class SqlODataReadTests : ApiTestBase, IDisposable
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Equal("DE", body.GetProperty("value")[0].GetProperty("Code").GetString());
     }
+
+    [Theory]
+    [InlineData("tolower(Code) eq '_'", 0)]
+    [InlineData("contains(Code,'%25')", 0)]
+    [InlineData("tolower(Code) eq 'a'", 1)]
+    public async Task StringFunctionFilter_MatchesWildcardsLiterally(string filter, int rows)
+    {
+        var (status, body, _) = await Send($"{Warehouses}?$filter={filter}");
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal(rows, body.GetProperty("value").GetArrayLength());
+    }
+
+    [Theory]
+    [InlineData("tolower(Code) ne 'a'")]
+    [InlineData("indexof(Code,'A') eq 3")]
+    public async Task StringFunctionFilter_WithUnsupportedComparison_Returns400(string filter)
+    {
+        var (status, _, _) = await Send($"{Warehouses}?$filter={filter}");
+
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+    }
 }

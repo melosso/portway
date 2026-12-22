@@ -84,4 +84,37 @@ public class ODataToSqlConverterTests
         Assert.Contains("ORDER BY", sqlQuery);
         Assert.Contains("DESC", sqlQuery);
     }
+
+    [Theory]
+    [InlineData("tolower(Code) eq 'a_1'", "a!_1")]
+    [InlineData("contains(Code,'5%')", "%5!%%")]
+    [InlineData("startswith(Code,'A_')", "A!_%")]
+    [InlineData("endswith(Code,'x!')", "%x!")]
+    [InlineData("contains(Code,'!_')", "%!!!_%")]
+    [InlineData("not (contains(Code,'_'))", "%!_%")]
+    public void StringFunction_EscapesWildcardsOnEveryProvider(string filter, string expected)
+    {
+        foreach (var type in new[] { SqlProviderType.SqlServer, SqlProviderType.PostgreSql, SqlProviderType.MySql, SqlProviderType.Sqlite })
+        {
+            var (_, parameters) = _converter.ConvertToSQL("dbo.Items", new Dictionary<string, string> { ["filter"] = filter }, type);
+            Assert.Equal(expected, parameters.Values.OfType<string>().Single());
+        }
+    }
+
+    [Theory]
+    [InlineData("tolower(Code) ne 'a'")]
+    [InlineData("toupper(Code) gt 'a'")]
+    [InlineData("indexof(Code,'a') eq 2")]
+    [InlineData("indexof(Code,'a') ne -1")]
+    [InlineData("-1 lt indexof(Code,'a')")]
+    [InlineData("Id eq 1 or not (indexof(Code,'a') gt 0)")]
+    public void StringFunction_WithUnsupportedComparison_Throws(string filter) =>
+        Assert.Throws<NotSupportedException>(() => _converter.ConvertToSQL("dbo.Items", new Dictionary<string, string> { ["filter"] = filter }, SqlProviderType.SqlServer));
+
+    [Theory]
+    [InlineData("indexof(Code,'a') eq -1")]
+    [InlineData("indexof(Code,'a') ge 0")]
+    [InlineData("0 le indexof(Code,'a')")]
+    public void IndexOf_ContainmentComparison_IsAccepted(string filter) =>
+        Assert.Contains("like", _converter.ConvertToSQL("dbo.Items", new Dictionary<string, string> { ["filter"] = filter }, SqlProviderType.SqlServer).Item1);
 }

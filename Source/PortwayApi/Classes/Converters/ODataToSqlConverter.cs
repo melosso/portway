@@ -135,24 +135,14 @@ public sealed class ODataToSqlConverter : IODataToSqlConverter
         if (forkParams.TryGetValue("orderby", out var orderby) && !string.IsNullOrWhiteSpace(orderby))
             Log.Debug("Applied $orderby: {OrderBy}", orderby);
 
-        string sqlQuery;
-        IDictionary<string, object> rawParams;
-
-        if (expandSpecs is { Count: > 0 } || tenants.Count > 0)
-        {
-            var kata = dynamicConverter.ConvertToSQLKataQuery(fullTableName, forkParams, count, true);
-            kata = TenantSql.Apply(kata, fullTableName, tenants);
-            if (expandSpecs is { Count: > 0 })
-                kata = OdataExpandJoinBuilder.Apply(kata, fullTableName, expandSpecs);
-            var compiled = compiler.Compile(kata);
-            (sqlQuery, rawParams) = (compiled.Sql, compiled.NamedBindings);
-        }
-        else
-        {
-            (sqlQuery, rawParams) = dynamicConverter.ConvertToSQL(fullTableName, forkParams, count, true);
-        }
-
-        var parameters = new Dictionary<string, object>(rawParams ?? new Dictionary<string, object>());
+        var kata = dynamicConverter.ConvertToSQLKataQuery(fullTableName, forkParams, count, true);
+        ODataLikeGuard.Apply(kata, filter);
+        kata = TenantSql.Apply(kata, fullTableName, tenants);
+        if (expandSpecs is { Count: > 0 })
+            kata = OdataExpandJoinBuilder.Apply(kata, fullTableName, expandSpecs);
+        var compiled = compiler.Compile(kata);
+        var sqlQuery = compiled.Sql;
+        var parameters = new Dictionary<string, object>(compiled.NamedBindings);
 
         Log.Debug("Successfully converted OData to SQL");
         Log.Debug("SQL Query: {SqlQuery}", sqlQuery);

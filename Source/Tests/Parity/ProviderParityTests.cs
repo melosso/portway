@@ -73,6 +73,44 @@ public abstract class ProviderParityTests<TFixture>(TFixture fixture)
     }
 
     [DockerFact]
+    public async Task OData_StringFunctions_MatchWildcardsLiterally()
+    {
+        var provider = _fixture.Provider;
+        await using var connection = provider.CreateConnection(_fixture.ConnectionString);
+        await connection.OpenAsync();
+        try
+        {
+            foreach (var (id, name) in new[] { (81, "Zq_1!"), (82, "ZqX1!"), (83, "Zq%1!"), (84, "Zq[1]") })
+            {
+                var insert = SqlTableWriteBuilder.BuildInsert(provider, _fixture.QualifiedProductsTable,
+                    new Dictionary<string, object?> { ["Id"] = id, ["Name"] = name, ["Price"] = 999m });
+                await connection.ExecuteAsync(insert.Sql, insert.Parameters);
+            }
+
+            async Task<List<int>> Ids(string filter)
+            {
+                var (sql, parameters) = CreateConverter().ConvertToSQL(_fixture.QualifiedProductsTable,
+                    new Dictionary<string, string> { ["select"] = "Id", ["filter"] = $"Id gt 80 and Id lt 85 and ({filter})", ["orderby"] = "Id" }, _fixture.ProviderType);
+                return (await connection.QueryAsync<int>(sql, new DynamicParameters(parameters))).ToList();
+            }
+
+            Assert.Equal([81], await Ids("tolower(Name) eq 'zq_1!'"));
+            Assert.Equal([83], await Ids("contains(Name,'%')"));
+            Assert.Equal([81], await Ids("startswith(Name,'Zq_')"));
+            Assert.Equal([84], await Ids("endswith(Name,'[1]')"));
+            Assert.Equal([82, 83, 84], await Ids("indexof(Name,'_') eq -1"));
+        }
+        finally
+        {
+            foreach (var id in new[] { 81, 82, 83, 84 })
+            {
+                var delete = SqlTableWriteBuilder.BuildDelete(provider, _fixture.QualifiedProductsTable, "Id", id);
+                await connection.ExecuteAsync(delete.Sql, delete.Parameters);
+            }
+        }
+    }
+
+    [DockerFact]
     public async Task OData_CountSql_MatchesFilter()
     {
         var odataParams = new Dictionary<string, string> { ["filter"] = "Price lt 50" };
