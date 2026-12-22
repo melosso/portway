@@ -201,7 +201,7 @@ public abstract class ProviderParityTests<TFixture>(TFixture fixture)
                 new Dictionary<string, object?> { ["Price"] = 4.25m });
             Assert.Equal(1, await connection.ExecuteAsync(update.Sql, update.Parameters));
 
-            var select = PortwayApi.Helpers.SqlTableWriteBuilder.BuildSelectByKey(provider, _fixture.QualifiedProductsTable, "Id", 80);
+            var select = PortwayApi.Helpers.SqlTableWriteBuilder.BuildSelectByKey(provider, _fixture.QualifiedProductsTable, ["Price"], "Id", 80);
             var row = (await connection.QueryAsync(select.Sql, select.Parameters)).Single();
             Assert.Equal(4.25m, Convert.ToDecimal(row.Price));
         }
@@ -258,7 +258,7 @@ public abstract class ProviderParityTests<TFixture>(TFixture fixture)
             (_fixture.QualifiedProductsTable, ParityDatabaseFixture.GuidKey),
         })
         {
-            var select = SqlTableWriteBuilder.BuildSelectByKey(provider, table, "Id", key);
+            var select = SqlTableWriteBuilder.BuildSelectByKey(provider, table, ["Id"], "Id", key);
             try
             {
                 Assert.Empty(await connection.QueryAsync(select.Sql, select.Parameters));
@@ -286,7 +286,7 @@ public abstract class ProviderParityTests<TFixture>(TFixture fixture)
             new Dictionary<string, object?> { ["Name"] = "Changed" });
         Assert.Equal(1, await connection.ExecuteAsync(update.Sql, update.Parameters, transaction));
 
-        var select = SqlTableWriteBuilder.BuildSelectByKey(provider, table, "Id", ParityDatabaseFixture.GuidKey);
+        var select = SqlTableWriteBuilder.BuildSelectByKey(provider, table, ["Name"], "Id", ParityDatabaseFixture.GuidKey);
         Assert.Equal("Changed", (string)Assert.Single(await connection.QueryAsync(select.Sql, select.Parameters, transaction)).Name);
 
         var delete = SqlTableWriteBuilder.BuildDelete(provider, table, "Id", ParityDatabaseFixture.RemovableGuidKey);
@@ -343,8 +343,8 @@ public abstract class ProviderParityTests<TFixture>(TFixture fixture)
             Assert.Equal(0, await connection.ExecuteAsync(otherUpdate.Sql, otherUpdate.Parameters));
             var otherDelete = SqlTableWriteBuilder.BuildDelete(provider, table, "Id", 90, tools);
             Assert.Equal(0, await connection.ExecuteAsync(otherDelete.Sql, otherDelete.Parameters));
-            Assert.Empty(await connection.QueryAsync(SqlTableWriteBuilder.BuildSelectByKey(provider, table, "Id", 90, tools).Sql,
-                SqlTableWriteBuilder.BuildSelectByKey(provider, table, "Id", 90, tools).Parameters));
+            Assert.Empty(await connection.QueryAsync(SqlTableWriteBuilder.BuildSelectByKey(provider, table, ["Id"], "Id", 90, tools).Sql,
+                SqlTableWriteBuilder.BuildSelectByKey(provider, table, ["Id"], "Id", 90, tools).Parameters));
 
             var ownUpdate = SqlTableWriteBuilder.BuildUpdate(provider, table, "Id", 90, new Dictionary<string, object?> { ["Price"] = 2m }, toys);
             Assert.Equal(1, await connection.ExecuteAsync(ownUpdate.Sql, ownUpdate.Parameters));
@@ -373,7 +373,7 @@ public abstract class ProviderParityTests<TFixture>(TFixture fixture)
 
         Assert.True(ids[0] > 0);
         Assert.Equal(ids[0] + 1, ids[1]);
-        var select = SqlTableWriteBuilder.BuildSelectByKey(provider, _fixture.QualifiedWebhookTable, "Id", (int)ids[1]);
+        var select = SqlTableWriteBuilder.BuildSelectByKey(provider, _fixture.QualifiedWebhookTable, ["WebhookId"], "Id", (int)ids[1]);
         var row = (await connection.QueryAsync(select.Sql, select.Parameters)).Cast<IDictionary<string, object>>().Single();
         Assert.Equal("invoices", row["WebhookId"]);
     }

@@ -81,6 +81,15 @@ public sealed partial class SqlRequestHandler
         else if (!SqlValueCoercion.TryCoerce(Column(pkColumn), pkValue, provider.ProviderType, out pkValue))
             return PortwayResults.BadRequest(InvalidRecordIdMessage);
 
+        async Task<object?> ReadRowAsync(object key)
+        {
+            var select = SqlTableWriteBuilder.BuildSelectByKey(provider, table, endpoint.DatabaseToAlias.Keys, pkColumn, key, tenants);
+            var rows = ColumnMappingHelper.TransformQueryResultsToAliases(await connection.QueryAsync(select.Sql, select.Parameters), endpoint.DatabaseToAlias).Cast<object>().ToList();
+            if (endpoint.ResponseTransforms is { HasRules: true } transforms)
+                rows = HttpResponseTransformHelper.ApplyToRows(rows, transforms);
+            return rows.FirstOrDefault();
+        }
+
         switch (kind)
         {
             case TableWriteKind.Insert:
@@ -92,8 +101,7 @@ public sealed partial class SqlRequestHandler
                     object? created = null;
                     if (pkValue != null)
                     {
-                        var select = SqlTableWriteBuilder.BuildSelectByKey(provider, table, pkColumn, pkValue, tenants);
-                        created = (await connection.QueryAsync(select.Sql, select.Parameters)).FirstOrDefault();
+                        created = await ReadRowAsync(pkValue);
                     }
                     Log.Debug("Table INSERT on {Endpoint} succeeded", endpointName);
                     return PortwayResults.Create($"/api/{env}/{EndpointVersion.RoutePath(endpointName)}", "Record created successfully", created);
@@ -113,8 +121,7 @@ public sealed partial class SqlRequestHandler
                     if (affected == 0)
                         return PortwayResults.NotFound("Record not found");
 
-                    var select = SqlTableWriteBuilder.BuildSelectByKey(provider, table, pkColumn, pkValue, tenants);
-                    var updated = (await connection.QueryAsync(select.Sql, select.Parameters)).FirstOrDefault();
+                    var updated = await ReadRowAsync(pkValue);
                     Log.Debug("Table UPDATE on {Endpoint} affected {Rows} row(s)", endpointName, affected);
                     return PortwayResults.Mutation("Record updated successfully", updated);
                 }

@@ -84,9 +84,10 @@ public class SqlTableWriteBuilderTests
             new Dictionary<string, object?> { ["Capacity"] = 25 });
         Assert.Equal(1, await connection.ExecuteAsync(update.Sql, update.Parameters));
 
-        var select = SqlTableWriteBuilder.BuildSelectByKey(provider, "Bins", "Id", 1);
+        var select = SqlTableWriteBuilder.BuildSelectByKey(provider, "Bins", ["Capacity"], "Id", 1);
         var row = (await connection.QueryAsync(select.Sql, select.Parameters)).Single();
         Assert.Equal(25, Convert.ToInt32(row.Capacity));
+        Assert.Equal(["Capacity"], ((IDictionary<string, object>)row).Keys);
 
         var delete = SqlTableWriteBuilder.BuildDelete(provider, "Bins", "Id", 1);
         Assert.Equal(1, await connection.ExecuteAsync(delete.Sql, delete.Parameters));

@@ -102,8 +102,8 @@ public static partial class SqlTableWriteBuilder
     public static TableWriteCommand BuildLatest(ISqlProvider provider, string table, string[] columns, string orderBy, int limit) =>
         Compile(provider, new Query(table).Select(columns).OrderByDesc(orderBy).Limit(limit));
 
-    public static TableWriteCommand BuildSelectByKey(ISqlProvider provider, string table, string pkColumn, object pkValue, IReadOnlyList<TenantPredicate>? tenants = null)
-        => Compile(provider, Confine(KeyQuery(provider, table, pkColumn, pkValue), tenants));
+    public static TableWriteCommand BuildSelectByKey(ISqlProvider provider, string table, IEnumerable<string> columns, string pkColumn, object pkValue, IReadOnlyList<TenantPredicate>? tenants = null)
+        => Compile(provider, Confine(KeyQuery(provider, table, pkColumn, pkValue), tenants).Select(columns.ToArray()));
 
     public static TableWriteCommand BuildSelectWhere(ISqlProvider provider, string table, string column, IReadOnlyDictionary<string, object> equals) =>
         Compile(provider, equals.Aggregate(new Query(table).Select(column), (query, condition) => query.Where(condition.Key, condition.Value)));

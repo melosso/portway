@@ -53,7 +53,7 @@ public class SqlProviderFixesTests
     [Fact]
     public void Key_OnMySql_ComparesText_NumericKeyBindsLiteral()
     {
-        var text = SqlTableWriteBuilder.BuildSelectByKey(new MySqlProvider(), "Items", "Id", "3abc");
+        var text = SqlTableWriteBuilder.BuildSelectByKey(new MySqlProvider(), "Items", ["Id"], "Id", "3abc");
         Assert.Contains("CAST(`Id` AS CHAR)", text.Sql);
 
         var numeric = SqlTableWriteBuilder.BuildDelete(new PostgreSqlProvider(), "Items", "Id", "1");
