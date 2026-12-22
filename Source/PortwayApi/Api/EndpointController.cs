@@ -93,7 +93,7 @@ public sealed partial class EndpointController : ControllerBase
     /// <summary>
     /// Resolves namespace, endpoint name, and file id from a files catchall path
     /// </summary>
-    private (string? Namespace, string EndpointName, string? FileId) ParseFileEndpointPath(string catchall)
+    private (string? Namespace, string EndpointName, string? FileId) ParseFileEndpointPath(string catchall, string? version)
     {
         var segments = catchall.Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (segments.Length == 0)
@@ -101,16 +101,8 @@ public sealed partial class EndpointController : ControllerBase
             return (null, string.Empty, null);
         }
 
-        var fileEndpoints = EndpointHandler.GetFileEndpoints();
-
-        // Namespaced form: {namespace}/{endpoint}/{fileId}
-        if (segments.Length >= 3 && fileEndpoints.ContainsKey($"{segments[0]}/{segments[1]}"))
-        {
-            return (segments[0], segments[1], segments[2]);
-        }
-
-        // Non-namespaced form: {endpoint}/{fileId}
-        return (null, segments[0], segments.Length > 1 ? segments[1] : null);
+        var (namespaceName, endpointName, rest) = ResolveFileEndpoint(HttpContext, segments, EndpointVersion.Suffix(version));
+        return (namespaceName, endpointName, rest.FirstOrDefault());
     }
 
 }

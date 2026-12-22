@@ -22,51 +22,14 @@ public sealed partial class EndpointController
     {
         try
         {
-            // Parse the catchall to extract namespace and endpoint information for files
-            string endpointName;
-            string? namespaceName = null;
-            string? subpath = null;
-
             var segments = catchall.Split('/', StringSplitOptions.RemoveEmptyEntries);
             if (segments.Length == 0)
             {
                 return PortwayResults.BadRequest("Missing endpoint name in the URL path");
             }
 
-            // Check if we have namespace/endpoint format (2+ segments)
-            if (segments.Length >= 2)
-            {
-                // Ambiguous: namespace/endpoint/subpath or endpoint/subpath; disambiguate by checking if namespace/endpoint exists
-                var potentialNamespace = segments[0];
-                var potentialEndpoint = segments[1];
-                var allFileEndpoints = EndpointHandler.GetFileEndpoints();
-
-                // Check if namespace/endpoint key exists
-                if (allFileEndpoints.ContainsKey($"{potentialNamespace}/{potentialEndpoint}"))
-                {
-                    namespaceName = potentialNamespace;
-                    endpointName = potentialEndpoint;
-                    if (segments.Length > 2)
-                    {
-                        subpath = string.Join('/', segments.Skip(2));
-                    }
-                }
-                else
-                {
-                    // Fallback to treating first segment as endpoint name
-                    endpointName = segments[0];
-                    if (segments.Length > 1)
-                    {
-                        subpath = string.Join('/', segments.Skip(1));
-                    }
-                }
-            }
-            else
-            {
-                endpointName = segments[0];
-            }
-
-            endpointName += EndpointVersion.Suffix(version);
+            var (namespaceName, endpointName, rest) = ResolveFileEndpoint(HttpContext, segments, EndpointVersion.Suffix(version));
+            var subpath = string.Join('/', rest);
 
             // Check if this endpoint exists
             if (!TryResolveEndpoint(EndpointType.Files, endpointName, namespaceName, out var endpoint, out var resolveError))
@@ -180,8 +143,7 @@ public sealed partial class EndpointController
         try
         {
             // Extract the namespace, endpoint name, and file ID from the catchall
-            var (namespaceName, endpointName, fileId) = ParseFileEndpointPath(catchall);
-            endpointName += EndpointVersion.Suffix(version);
+            var (namespaceName, endpointName, fileId) = ParseFileEndpointPath(catchall, version);
             if (string.IsNullOrEmpty(endpointName) || string.IsNullOrEmpty(fileId))
             {
                 return PortwayResults.BadRequest("Missing endpoint name or file ID in the URL path");
@@ -247,8 +209,7 @@ public sealed partial class EndpointController
         try
         {
             // Extract the namespace, endpoint name, and file ID from the catchall
-            var (namespaceName, endpointName, fileId) = ParseFileEndpointPath(catchall);
-            endpointName += EndpointVersion.Suffix(version);
+            var (namespaceName, endpointName, fileId) = ParseFileEndpointPath(catchall, version);
             if (string.IsNullOrEmpty(endpointName) || string.IsNullOrEmpty(fileId))
             {
                 return PortwayResults.BadRequest("Missing endpoint name or file ID in the URL path");
@@ -288,18 +249,6 @@ public sealed partial class EndpointController
             return HandleUnexpectedError(ex, "file delete", Request.Path, "An error occurred while deleting the file");
         }
     }
-
-    /// <summary>
-    /// List files in an endpoint
-    /// </summary>
-    [HttpGet("{env}/files/{endpointName}/list")]
-    [HttpGet("{env}/{version:apiversion}/files/{endpointName}/list")]
-    public async Task<IActionResult> ListFilesAsync(
-        string env,
-        string endpointName,
-        [FromQuery] string? prefix = null,
-        string? version = null)
-        => await ListFilesCore(env, null, endpointName + EndpointVersion.Suffix(version), prefix);
 
     /// <summary>
     /// Reads an optional integer query option; error is set when the value is not an integer

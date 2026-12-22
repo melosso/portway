@@ -70,12 +70,7 @@ public static class RequestMetricsExtensions
         var rest = segments[2..];
         string? key = null;
 
-        if (rest.Length >= 2 && rest[0].Equals("composite", StringComparison.OrdinalIgnoreCase))
-        {
-            if (EndpointHandler.GetProxyEndpoints().TryGetValue(rest[1], out var composite) && composite.IsComposite)
-                key = $"composite/{rest[1]}";
-        }
-        else if (TokenAuthMiddleware.FileEndpointIdentity(rest) is { } file)
+        if (TokenAuthMiddleware.FileEndpointIdentity(rest) is { } file)
         {
             if (EndpointHandler.GetFileEndpoints().ContainsKey(file["files/".Length..]))
                 key = file;

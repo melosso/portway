@@ -265,10 +265,38 @@ public sealed class TokenAuthMiddleware
         return false;
     }
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> ReportedNamespaceScopes = new(StringComparer.OrdinalIgnoreCase);
+
     // legacy files scope grants every file endpoint
-    private static bool HasEndpointAccess(Func<string, bool> hasAccess, string endpointName) =>
-        hasAccess(endpointName) || (endpointName.StartsWith(FileScopePrefix, StringComparison.OrdinalIgnoreCase) && hasAccess("files"));
+    private static bool HasEndpointAccess(Func<string, bool> hasAccess, string endpointName)
+    {
+        if (hasAccess(endpointName))
+            return true;
+        if (endpointName.StartsWith(CompositeScopePrefix, StringComparison.OrdinalIgnoreCase))
+            return hasAccess(endpointName[CompositeScopePrefix.Length..]);
+        if (!endpointName.StartsWith(FileScopePrefix, StringComparison.OrdinalIgnoreCase))
+            return false;
+        return hasAccess("files") || HasFileNamespaceAccess(hasAccess, endpointName);
+    }
+
+    private static bool HasFileNamespaceAccess(Func<string, bool> hasAccess, string endpointName)
+    {
+        var (key, version) = EndpointVersion.Split(endpointName[FileScopePrefix.Length..]);
+        var separator = key.IndexOf('/');
+        if (separator < 0)
+            return false;
+
+        var scope = key[..separator] + EndpointVersion.Suffix(version);
+        if (EndpointHandler.GetFileEndpoints().ContainsKey(scope) || !hasAccess(FileScopePrefix + scope))
+            return false;
+
+        if (ReportedNamespaceScopes.TryAdd(scope, true))
+            Log.Warning("Scope 'files/{Scope}' grants every file endpoint in that namespace. This form is deprecated: use 'files/{Namespace}/*' or the full endpoint name", scope, key[..separator]);
+        return true;
+    }
+
     private const string FileScopePrefix = "files/";
+    private const string CompositeScopePrefix = "composite/";
     private const string BearerChallenge = "Bearer realm=\"portway\"";
     private const string InvalidTokenChallenge = "Bearer realm=\"portway\", error=\"invalid_token\"";
 
@@ -299,9 +327,9 @@ public sealed class TokenAuthMiddleware
     }
 
     /// <summary>
-    /// Scope identity of a file route, files/{name} with @v{n} when the route includes a version
+    /// Scope identity of a file route, files/{namespace}/{name} with @v{n} when the route includes a version
     /// </summary>
-    internal static string? FileEndpointIdentity(string[] segments)
+    internal static string? FileEndpointIdentity(string[] segments, HttpContext? context = null)
     {
         var start = segments.Length > 2 && EndpointVersion.TryParse(segments[0], out _) ? 1 : 0;
         if (segments.Length < start + 2 || !segments[start].Equals("files", StringComparison.OrdinalIgnoreCase))
@@ -310,7 +338,11 @@ public sealed class TokenAuthMiddleware
         }
 
         EndpointVersion.TryParse(segments[0], out var version);
-        return FileScopePrefix + segments[start + 1] + EndpointVersion.Suffix(start == 1 ? version : null);
+        var suffix = EndpointVersion.Suffix(start == 1 ? version : null);
+        var (namespaceName, name, _) = context is null
+            ? Api.EndpointController.ResolveFileEndpoint(segments[(start + 1)..], suffix)
+            : Api.EndpointController.ResolveFileEndpoint(context, segments[(start + 1)..], suffix);
+        return FileScopePrefix + (namespaceName is null ? name : $"{namespaceName}/{name}");
     }
 
     /// <summary>
@@ -327,21 +359,23 @@ public sealed class TokenAuthMiddleware
 
         if (segments[0].Equals("api", StringComparison.OrdinalIgnoreCase))
         {
-            // For composite endpoints: /api/{env}/composite/{endpointName}
-            if (segments.Length >= 4 && segments[2].Equals("composite", StringComparison.OrdinalIgnoreCase))
-            {
-                return $"composite/{segments[3]}";
-            }
-
-            if (FileEndpointIdentity(segments[2..]) is { } file)
+            if (FileEndpointIdentity(segments[2..], context) is { } file)
             {
                 return file;
             }
 
+            var isCompositeRoute = segments.Length >= 4 && segments[2].Equals("composite", StringComparison.OrdinalIgnoreCase);
+
             // Same longest match resolver as the controller; keeps scope checks and dispatch aligned.
             if (Api.EndpointController.ResolveEndpointIdentity(context, segments[2..]) is { } resolved)
             {
-                return resolved.Namespace.Length > 0 ? $"{resolved.Namespace}/{resolved.Name}" : resolved.Name;
+                var key = resolved.Namespace.Length > 0 ? $"{resolved.Namespace}/{resolved.Name}" : resolved.Name;
+                return isCompositeRoute && resolved.Type == EndpointType.Composite ? CompositeScopePrefix + key : key;
+            }
+
+            if (isCompositeRoute)
+            {
+                return CompositeScopePrefix + segments[3];
             }
 
             // Fall back to non-namespaced format: /api/{env}/{endpointName}

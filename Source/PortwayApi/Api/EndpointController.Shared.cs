@@ -110,12 +110,44 @@ public sealed partial class EndpointController
     internal static (EndpointType Type, string Namespace, string Name, int NameIndex)? ResolveEndpointIdentity(string[] segments)
     {
         if (segments.Length > 1 && EndpointVersion.TryParse(segments[0], out var version)
-            && ResolveFrom(segments, 1, EndpointVersion.Suffix(version)) is { } versioned)
+            && ResolveRoute(segments, 1, EndpointVersion.Suffix(version)) is { } versioned)
         {
             return versioned;
         }
 
-        return ResolveFrom(segments, 0, "");
+        return ResolveRoute(segments, 0, "");
+    }
+
+    private static (EndpointType Type, string Namespace, string Name, int NameIndex)? ResolveRoute(string[] segments, int start, string suffix) =>
+        segments[start].Equals("composite", StringComparison.OrdinalIgnoreCase)
+        && ResolveFrom(segments, start + 1, suffix) is { } composite && composite.Type == EndpointType.Composite
+            ? composite
+            : ResolveFrom(segments, start, suffix);
+
+    private sealed record ResolvedFile(string Path, (string? Namespace, string Name, string[] Remaining) Value);
+
+    internal static (string? Namespace, string Name, string[] Remaining) ResolveFileEndpoint(HttpContext context, string[] segments, string suffix)
+    {
+        var path = string.Join('/', segments) + suffix;
+        if (context.Items[typeof(ResolvedFile)] is ResolvedFile cached && cached.Path == path)
+            return cached.Value;
+
+        var value = ResolveFileEndpoint(segments, suffix);
+        context.Items[typeof(ResolvedFile)] = new ResolvedFile(path, value);
+        return value;
+    }
+
+    internal static (string? Namespace, string Name, string[] Remaining) ResolveFileEndpoint(string[] segments, string suffix)
+    {
+        var endpoints = EndpointHandler.GetFileEndpoints();
+        for (var nameIndex = segments.Length - 1; nameIndex > 0; nameIndex--)
+        {
+            var namespaceName = string.Join('/', segments[..nameIndex]);
+            var name = segments[nameIndex] + suffix;
+            if (endpoints.ContainsKey($"{namespaceName}/{name}"))
+                return (namespaceName, name, segments[(nameIndex + 1)..]);
+        }
+        return (null, segments[0] + suffix, segments[1..]);
     }
 
     private static (EndpointType Type, string Namespace, string Name, int NameIndex)? ResolveFrom(string[] segments, int start, string suffix)
@@ -237,9 +269,6 @@ public sealed partial class EndpointController
     /// </summary>
     private static EndpointType DetermineEndpointType(string key)
     {
-        if (key == "composite")
-            return EndpointType.Composite;
-
         TryDetermineEndpointType(key, out var type);
         return type;
     }

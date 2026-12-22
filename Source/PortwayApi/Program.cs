@@ -241,7 +241,6 @@ try
     app.MapControllers().DisableAntiforgery();
 
     // Register Composite middleware
-    app.MapCompositeEndpoint();
 
     // Map health check endpoints
     HealthCheckEndpointExtensions.MapHealthCheckEndpoints(app);

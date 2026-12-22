@@ -389,8 +389,7 @@ public sealed partial class EndpointController
                 case EndpointType.Composite:
                     // For composite endpoints, build the full key for lookup
                     var compositeKey = !string.IsNullOrEmpty(namespaceName) ? $"{namespaceName}/{endpointName}" : endpointName;
-                    string actualCompositeName = compositeKey.Replace("composite/", "");
-                    return await HandleCompositeRequest(env, actualCompositeName, requestBody);
+                    return await HandleCompositeRequest(env, compositeKey, requestBody);
 
                 case EndpointType.Webhook:
                     return await HandleWebhookRequest(env, catchall.Split('/', StringSplitOptions.RemoveEmptyEntries), requestBody);

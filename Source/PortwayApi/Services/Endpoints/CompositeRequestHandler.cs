@@ -20,14 +20,8 @@ public sealed class CompositeRequestHandler
     {
         Log.Debug("Processing composite endpoint: {Endpoint}", endpointName);
 
-        string compositeName = endpointName;
-        if (endpointName.StartsWith("composite/", StringComparison.OrdinalIgnoreCase))
-        {
-            compositeName = endpointName.Substring("composite/".Length);
-        }
-
         var result = await _compositeHandler.ProcessCompositeEndpointAsync(
-            context, env, compositeName, requestBody);
+            context, env, endpointName, requestBody);
 
         return new HttpResultAction(result);
     }
