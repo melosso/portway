@@ -10,11 +10,10 @@ Portway includes sample endpoints with a local test backend (Docker required):
 
 ```bash
 docker compose -f Source/Upstream/docker-compose.yml up -d
-dotnet run --project Source/Upstream
-dotnet run --project Source/PortwayApi
+(trap 'kill 0' EXIT; dotnet run --project Source/Upstream & dotnet run --project Source/PortwayApi)
 ```
 
-Run each `dotnet run` in its own terminal.
+Ctrl+C stops the gateway and the test backend.
 
 ## Before a pull request
 
