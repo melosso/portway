@@ -405,7 +405,7 @@ public static partial class WebUiEndpointExtensions
     /// <summary>
     /// Resolves the account for this identity: a subject already bound to this provider takes priority; otherwise the username claim may match an existing local account; a new account is created only if CreateAccounts is set. Never matches an account already bound to a different provider.
     /// </summary>
-    private static async Task<(AdminUser? Account, string Problem)> ResolveAccountAsync(
+    internal static async Task<(AdminUser? Account, string Problem)> ResolveAccountAsync(
         AuthDbContext db, OidcProvider provider, OidcIdentity identity)
     {
         var account = await db.AdminUsers.FirstOrDefaultAsync(u =>
@@ -415,8 +415,16 @@ public static partial class WebUiEndpointExtensions
         if (account is null && identity.EmailVerified && identity.Email.Length > 0)
             account = await Linkable(db, provider, u => u.Email == identity.Email);
 
-        if (account is not null && string.IsNullOrEmpty(account.ExternalId))
+        if (account is not null && account.ExternalId != identity.Subject)
         {
+            if (account.Role == AdminUserRoles.Administrator || !string.IsNullOrEmpty(account.ExternalId))
+            {
+                Log.Warning("{Provider} sign-in failed: subject {Subject} matches console account {Username} by e-mail. " +
+                    "An administrator account or an account with another linked identity requires a link from the Users page.",
+                    provider.Name, identity.Subject, account.Username);
+                return (null, OidcFlow.NoAccount);
+            }
+
             account.Provider = provider.Slug;
             account.ExternalId = identity.Subject;
         }
@@ -490,6 +498,13 @@ public static partial class WebUiEndpointExtensions
         var username = identity.Username;
         if (AdminUserService.ValidateUsername(username) is not null)
             username = DeriveUsername(identity.Email.Length > 0 ? identity.Email : identity.Subject);
+
+        var baseName = username;
+        for (var n = 2; db.AdminUsers.Any(u => u.Username.ToLower() == username.ToLower()); n++)
+        {
+            var suffix = $"-{n}";
+            username = baseName[..Math.Min(baseName.Length, AdminUserService.UsernameMax - suffix.Length)] + suffix;
+        }
 
         var created = new AdminUser
         {
