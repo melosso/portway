@@ -275,13 +275,16 @@ public sealed class EnvironmentAuthService
             if (!SecureEquals(signature.ToLowerInvariant(), expectedSignature))
                 return false;
 
-            return !signsQuery || Spend(expectedSignature, requestTime + HmacTolerance, now);
+            return (!signsQuery && IsRead(context.Request.Method)) || Spend(expectedSignature, requestTime + HmacTolerance, now);
         }
         catch
         {
             return false;
         }
     }
+
+    private static bool IsRead(string method) =>
+        HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method) || method.Equals("QUERY", StringComparison.OrdinalIgnoreCase);
 
     // accepts each signature once within the timestamp tolerance
     private static bool Spend(string signature, DateTimeOffset expires, DateTimeOffset now)

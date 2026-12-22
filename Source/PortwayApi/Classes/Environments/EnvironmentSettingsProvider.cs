@@ -188,7 +188,7 @@ public sealed class EnvironmentSettingsProvider : IEnvironmentSettingsProvider
                 if (HasUnscopedMethods(authentication))
                     Log.Warning("Environment {Environment} has an authentication method without AllowedEndpoints; it grants every endpoint in the environment", environment);
                 if (HasLegacyHmac(authentication))
-                    Log.Warning("Environment {Environment} uses deprecated authentication type HMAC. HMAC signatures exclude the query string and accept replays for 5 minutes. Use HMACv2", environment);
+                    Log.Warning("Environment {Environment} uses deprecated authentication type HMAC. HMAC signatures exclude the query string, and read requests accept replays for 5 minutes. Use HMACv2", environment);
             }
             catch (JsonException ex)
             {

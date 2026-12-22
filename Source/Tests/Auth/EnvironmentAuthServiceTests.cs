@@ -487,4 +487,34 @@ public class EnvironmentAuthServiceTests
         context.Request.Headers["X-Timestamp"] = timestamp;
         return context;
     }
+
+    [Theory]
+    [InlineData("POST", false)]
+    [InlineData("DELETE", false)]
+    [InlineData("GET", true)]
+    [InlineData("QUERY", true)]
+    public async Task HmacV1_ReplayedSignature_IsAcceptedForReadsOnly(string method, bool accepted)
+    {
+        var settings = new AuthenticationSettings
+        {
+            Enabled = true,
+            Methods = [new AuthenticationMethod { Type = "Hmac", Name = "X-Signature", Secret = HmacV2Secret }]
+        };
+        var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
+        var path = $"/api/500/{Guid.NewGuid():N}";
+
+        DefaultHttpContext Request()
+        {
+            var context = new DefaultHttpContext();
+            context.Request.Method = method;
+            context.Request.Path = path;
+            context.Request.Body = new MemoryStream("{}"u8.ToArray());
+            context.Request.Headers["X-Signature"] = Sign($"{method}{path}{timestamp}{{}}");
+            context.Request.Headers["X-Timestamp"] = timestamp;
+            return context;
+        }
+
+        Assert.True(await _service.ValidateAsync(Request(), settings));
+        Assert.Equal(accepted, await _service.ValidateAsync(Request(), settings));
+    }
 }
