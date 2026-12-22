@@ -2468,4 +2468,51 @@ public class WebUiSecurityTests : IDisposable
         Assert.False(PortwayApi.Endpoints.WebUiEndpointExtensions.IsSignedInAs(HttpContextWithSession(8), account));
         Assert.False(PortwayApi.Endpoints.WebUiEndpointExtensions.IsSignedInAs(HttpContextWithSession(null), account));
     }
+
+    [Fact]
+    public async Task CsrfToken_FromAnotherSession_IsRefused()
+    {
+        var client = CreateClient();
+        var (_, otherCsrf) = await LoginAsync(client);
+        await Task.Delay(1100, TestContext.Current.CancellationToken);
+        var (authCookie, csrfCookie) = await LoginAsync(client);
+        Assert.NotEqual(otherCsrf, csrfCookie);
+
+        foreach (var (token, expected) in new[] { ("chosen-by-attacker", HttpStatusCode.Forbidden), (otherCsrf, HttpStatusCode.Forbidden), (csrfCookie, HttpStatusCode.OK) })
+        {
+            var response = await client.SendAsync(AuthedRequest(HttpMethod.Post, "/_/api/tokens", authCookie, token,
+                new { username = "csrf-session" }), TestContext.Current.CancellationToken);
+            Assert.Equal(expected, response.StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task SessionWithOldCsrfCookie_ReceivesABoundCookieOnRead()
+    {
+        var client = CreateClient();
+        var (authCookie, csrfCookie) = await LoginAsync(client);
+
+        var stale = await client.SendAsync(AuthedRequest(HttpMethod.Get, "/_/api/tokens", authCookie, "issued-before-upgrade"), TestContext.Current.CancellationToken);
+        var current = await client.SendAsync(AuthedRequest(HttpMethod.Get, "/_/api/tokens", authCookie, csrfCookie), TestContext.Current.CancellationToken);
+
+        Assert.StartsWith($"{SessionKeyProvider.CsrfCookieName}={csrfCookie};", Assert.Single(stale.Headers.GetValues("Set-Cookie")));
+        Assert.False(current.Headers.Contains("Set-Cookie"));
+    }
+
+    [Theory]
+    [InlineData(null, "https", true)]
+    [InlineData(null, "http", false)]
+    [InlineData(false, "https", false)]
+    [InlineData(true, "http", true)]
+    public void SessionCookies_AreSecureOverHttps(bool? configured, string scheme, bool secure)
+    {
+        var context = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        context.Request.Scheme = scheme;
+
+        PortwayApi.Endpoints.WebUiEndpointExtensions.IssueSessionCookies(context, new PortwayApi.Auth.AdminUser { Id = 1, Username = "a", PasswordHash = "h" }, configured);
+
+        var cookies = context.Response.Headers.SetCookie;
+        Assert.Equal(2, cookies.Count);
+        Assert.All(cookies, c => Assert.Equal(secure, c!.Contains("secure", StringComparison.OrdinalIgnoreCase)));
+    }
 }

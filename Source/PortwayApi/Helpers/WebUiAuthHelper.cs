@@ -121,6 +121,11 @@ public static class WebUiAuthHelper
         return Convert.ToHexString(hmac.ComputeHash(Encoding.UTF8.GetBytes($"stamp:{passwordHash}")), 0, 8);
     }
 
+    public static DateTimeOffset SessionExpiry(string sessionCookie) =>
+        DateTimeOffset.FromUnixTimeSeconds(long.Parse(sessionCookie.Split('.')[1]));
+
+    public static string CsrfTokenFor(string sessionCookie) => SignSession($"csrf:{sessionCookie}");
+
     private static string SignSession(string payload)
     {
         using var hmac = new HMACSHA256(SessionKeyProvider.Key);

@@ -30,6 +30,7 @@ public static partial class WebUiEndpointExtensions
     public static WebApplication UseWebUiAuth(this WebApplication app, bool webUiEnabled)
     {
         var publicOrigins = app.Configuration.GetSection("Console:PublicOrigins").Get<string[]>() ?? [];
+        var secureCookies = app.Configuration.GetValue<bool?>("Console:SecureCookies");
 
         app.Use(async (context, next) =>
         {
@@ -90,17 +91,21 @@ public static partial class WebUiEndpointExtensions
                 context.Items[SignedInUsernameKey] = account.Username;
                 context.Items[SignedInRoleKey] = account.Role;
 
-                // csrf double submit on mutations, client-error uses sendBeacon and is exempt
+                var csrfToken = WebUiAuthHelper.CsrfTokenFor(cookie!);
+                context.Request.Cookies.TryGetValue(CsrfCookieName, out var csrfCookie);
+                if (HttpMethods.IsGet(context.Request.Method) && csrfCookie != csrfToken)
+                    AppendCsrfCookie(context, csrfToken, secureCookies, WebUiAuthHelper.SessionExpiry(cookie!));
+
+                // csrf token bound to the session on mutations, client-error uses sendBeacon and is exempt
                 if (path.StartsWithSegments("/_/api") &&
                     !path.StartsWithSegments("/_/api/client-error") &&
                     (HttpMethods.IsPost(context.Request.Method) || HttpMethods.IsPut(context.Request.Method) ||
                      HttpMethods.IsPatch(context.Request.Method) || HttpMethods.IsDelete(context.Request.Method)))
                 {
                     var headerToken = context.Request.Headers["X-CSRF-Token"].FirstOrDefault();
-                    context.Request.Cookies.TryGetValue(CsrfCookieName, out var csrfCookie);
-                    if (string.IsNullOrEmpty(headerToken) || string.IsNullOrEmpty(csrfCookie) ||
+                    if (string.IsNullOrEmpty(headerToken) ||
                         !CryptographicOperations.FixedTimeEquals(
-                            Encoding.UTF8.GetBytes(headerToken), Encoding.UTF8.GetBytes(csrfCookie)))
+                            Encoding.UTF8.GetBytes(headerToken), Encoding.UTF8.GetBytes(csrfToken)))
                     {
                         context.Response.StatusCode = 403;
                         await ProblemJson.WriteAsync(context.Response, ErrorResponse.Of("CSRF token missing or invalid"));
@@ -171,8 +176,8 @@ public static partial class WebUiEndpointExtensions
         var appVersion = typeof(WebUiEndpointExtensions).Assembly
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()
             ?.InformationalVersion ?? "0.0.0";
-        var secureCookies = app.Configuration.GetValue<bool>("Console:SecureCookies", false);
-        SessionKeyProvider.HostPrefix = secureCookies;
+        var secureCookies = app.Configuration.GetValue<bool?>("Console:SecureCookies");
+        SessionKeyProvider.HostPrefix = secureCookies == true;
 
         // audit every config change and back up files before ui writes
         var configAudit = app.Services.GetRequiredService<PortwayApi.Services.Configuration.ConfigAuditService>();
@@ -200,30 +205,34 @@ public static partial class WebUiEndpointExtensions
     /// <summary>
     /// The signed session, plus the CSRF cookie the pages echo back in X-CSRF-Token
     /// </summary>
-    internal static void IssueSessionCookies(HttpContext context, AdminUser account, bool secureCookies, bool remember = false)
+    internal static void IssueSessionCookies(HttpContext context, AdminUser account, bool? secureCookies, bool remember = false)
     {
         var lifetime = remember ? RememberedSessionLifetime : SessionLifetime;
         var expires = DateTimeOffset.UtcNow.Add(lifetime);
 
-        context.Response.Cookies.Append(CookieName, WebUiAuthHelper.IssueSessionCookie(account.Id, account.PasswordHash, lifetime), new CookieOptions
+        var session = WebUiAuthHelper.IssueSessionCookie(account.Id, account.PasswordHash, lifetime);
+        context.Response.Cookies.Append(CookieName, session, new CookieOptions
         {
             HttpOnly = true,
-            Secure = secureCookies,
+            Secure = secureCookies ?? context.Request.IsHttps,
             SameSite = SameSiteMode.Lax,
             Path = "/",
             Expires = expires
         });
 
-        // readable by page js so fetch can echo it
-        context.Response.Cookies.Append(CsrfCookieName, Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)), new CookieOptions
+        AppendCsrfCookie(context, WebUiAuthHelper.CsrfTokenFor(session), secureCookies, expires);
+    }
+
+    // readable by page js so fetch can echo it
+    private static void AppendCsrfCookie(HttpContext context, string token, bool? secureCookies, DateTimeOffset expires) =>
+        context.Response.Cookies.Append(CsrfCookieName, token, new CookieOptions
         {
             HttpOnly = false,
-            Secure = secureCookies,
+            Secure = secureCookies ?? context.Request.IsHttps,
             SameSite = SameSiteMode.Lax,
             Path = "/",
             Expires = expires
         });
-    }
 
     private static string? TypeFolder(string type) =>
         TypeStringToEndpointType(type) is { } endpointType ? "endpoints/" + EndpointHandler.FolderOf(endpointType) : null;

@@ -15,7 +15,7 @@ public static partial class WebUiEndpointExtensions
 {
     private const string OidcBase = "/_/api/auth/oidc";
 
-    private static void MapOidcRoutes(WebApplication app, PortwayApi.Services.Configuration.ConfigAuditService configAudit, bool secureCookies)
+    private static void MapOidcRoutes(WebApplication app, PortwayApi.Services.Configuration.ConfigAuditService configAudit, bool? secureCookies)
     {
         void Audit(HttpContext ctx, string action, string target, string? details = null)
             => configAudit.Record(action, "oidc-provider", target, ctx.Connection.RemoteIpAddress?.ToString(), details, null);
@@ -377,11 +377,11 @@ public static partial class WebUiEndpointExtensions
 
     private static string StateCookiePath(HttpContext ctx) => $"{ctx.Request.PathBase}{OidcBase}";
 
-    private static void SetStateCookie(HttpContext ctx, string state, bool secureCookies) =>
+    private static void SetStateCookie(HttpContext ctx, string state, bool? secureCookies) =>
         ctx.Response.Cookies.Append(SessionKeyProvider.OidcStateCookieName, state, new CookieOptions
         {
             HttpOnly = true,
-            Secure = secureCookies,
+            Secure = secureCookies ?? ctx.Request.IsHttps,
             SameSite = SameSiteMode.Lax,
             Path = StateCookiePath(ctx),
             MaxAge = OidcFlow.FlowLifetime

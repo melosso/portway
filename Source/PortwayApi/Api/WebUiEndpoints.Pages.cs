@@ -37,7 +37,7 @@ public static partial class WebUiEndpointExtensions
         }
     }
 
-    private static void MapPageAndAuthRoutes(WebApplication app, string wwwroot, string appVersion, bool secureCookies)
+    private static void MapPageAndAuthRoutes(WebApplication app, string wwwroot, string appVersion, bool? secureCookies)
     {
         // Login
         app.MapGet("/_/login", (HttpContext ctx) =>
@@ -146,7 +146,7 @@ public static partial class WebUiEndpointExtensions
             context.Response.Cookies.Append(CookieName, "", new CookieOptions
             {
                 HttpOnly = true,
-                Secure = secureCookies,
+                Secure = secureCookies ?? context.Request.IsHttps,
                 SameSite = SameSiteMode.Lax,
                 Path = "/",
                 Expires = DateTimeOffset.UnixEpoch
@@ -154,7 +154,7 @@ public static partial class WebUiEndpointExtensions
             context.Response.Cookies.Append(CsrfCookieName, "", new CookieOptions
             {
                 HttpOnly = false,
-                Secure = secureCookies,
+                Secure = secureCookies ?? context.Request.IsHttps,
                 SameSite = SameSiteMode.Lax,
                 Path = "/",
                 Expires = DateTimeOffset.UnixEpoch
