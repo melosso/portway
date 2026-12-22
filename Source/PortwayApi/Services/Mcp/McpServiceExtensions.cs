@@ -16,7 +16,12 @@ public static class McpServiceExtensions
         services.AddSingleton<McpConfigService>();
 
         // "mcp" client: external AI provider calls; no fixed timeout, providers handle their own
-        services.AddHttpClient("mcp");
+        services.AddHttpClient("mcp")
+            .ConfigurePrimaryHttpMessageHandler(sp => new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                ConnectCallback = sp.GetRequiredService<UrlValidator>().ConnectAsync
+            });
 
         var mcpEnabled = configuration.GetValue<bool>("Mcp:Enabled", false);
         if (mcpEnabled)
@@ -30,7 +35,7 @@ public static class McpServiceExtensions
             services.AddHttpClient("internal", client =>
             {
                 client.Timeout = TimeSpan.FromSeconds(toolTimeout > 0 ? toolTimeout : 30);
-            });
+            }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 
             services.AddMcpServer(o => o.ServerInfo = new Implementation { Name = "Portway", Version = ServerVersion() })
                 // stateless explicit not implied

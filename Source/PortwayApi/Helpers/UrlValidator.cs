@@ -1,5 +1,6 @@
 namespace PortwayApi.Helpers;
 
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
@@ -11,7 +12,7 @@ using Serilog;
 public class UrlValidator
 {
     private readonly List<string> _allowedHosts;
-    private readonly List<string> _blockedRanges;
+    private readonly List<BlockedRange> _blockedRanges;
     private readonly ConcurrentDictionary<string, Regex> _regexCache = new();
 
     public UrlValidator(string configPath)
@@ -45,7 +46,7 @@ public class UrlValidator
                 .ToList();
         }
 
-        _blockedRanges = config.BlockedIpRanges?.Count > 0
+        _blockedRanges = (config.BlockedIpRanges?.Count > 0
             ? config.BlockedIpRanges
             : new List<string>
             {
@@ -56,7 +57,7 @@ public class UrlValidator
                 // IPv6 private and link-local ranges; loopback stays reachable to mirror the IPv4 policy for local proxy targets
                 "fc00::/7",
                 "fe80::/10"
-            };
+            }).Select(ParseRange).ToList();
 
         Log.Information("Network traffic allowed for hosts: {Hosts}",
             string.Join(", ", _allowedHosts));
@@ -305,49 +306,43 @@ public class UrlValidator
     /// <summary>
     /// Checks if the given IP address is within the specified CIDR range
     /// </summary>
-    private bool IsIpInRange(IPAddress ip, string cidrRange)
+    private static bool IsIpInRange(IPAddress ip, BlockedRange range)
     {
-        try
+        // Unwrap IPv4-mapped IPv6 so a mapped address is checked against the IPv4 rules
+        if (ip.IsIPv4MappedToIPv6)
+            ip = ip.MapToIPv4();
+
+        return range.Network.Contains(ip);
+    }
+
+    private static BlockedRange ParseRange(string text)
+    {
+        var parts = (text ?? "").Trim().Split('/');
+        if (parts.Length <= 2 && IPAddress.TryParse(parts[0], out var address))
         {
-            // Unwrap IPv4-mapped IPv6 so a mapped address is checked against the IPv4 rules
-            if (ip.IsIPv4MappedToIPv6)
-                ip = ip.MapToIPv4();
-
-            var parts = cidrRange.Split('/');
-            var baseIp = IPAddress.Parse(parts[0]);
-            var cidrBits = int.Parse(parts[1]);
-
-            // Convert IPs to byte arrays for comparison
-            byte[] ipBytes = ip.GetAddressBytes();
-            byte[] baseIpBytes = baseIp.GetAddressBytes();
-
-            // Ensure we're comparing the same IP type (IPv4)
-            if (ipBytes.Length != baseIpBytes.Length)
-                return false;
-
-            // Create subnet mask
-            byte[] maskBytes = new byte[ipBytes.Length];
-            for (int i = 0; i < maskBytes.Length; i++)
+            var bits = address.GetAddressBytes().Length * 8;
+            var prefix = bits;
+            if (parts.Length == 1 || (int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out prefix) && prefix <= bits))
             {
-                int bitStart = i * 8;
-                int bitEnd = Math.Min(bitStart + 8, cidrBits);
-                int bits = bitEnd - bitStart;
-                maskBytes[i] = (byte)(bits > 0 ? ((0xFF << (8 - bits)) & 0xFF) : 0);
-            }
+                if (address.IsIPv4MappedToIPv6 && prefix >= 96)
+                {
+                    address = address.MapToIPv4();
+                    prefix -= 96;
+                }
 
-            // Compare masked IP addresses
-            for (int i = 0; i < ipBytes.Length; i++)
-            {
-                if ((ipBytes[i] & maskBytes[i]) != (baseIpBytes[i] & maskBytes[i]))
-                    return false;
+                var bytes = address.GetAddressBytes();
+                for (var bit = prefix; bit < bytes.Length * 8; bit++)
+                    bytes[bit / 8] &= (byte)~(0x80 >> (bit % 8));
+                return new BlockedRange(text!.Trim(), new System.Net.IPNetwork(new IPAddress(bytes), prefix));
             }
+        }
 
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
+        throw new InvalidOperationException($"Invalid blockedIpRanges entry '{text}' in network-access-policy.json. Use CIDR notation such as 10.0.0.0/8");
+    }
+
+    private sealed record BlockedRange(string Text, System.Net.IPNetwork Network)
+    {
+        public override string ToString() => Text;
     }
 
     private class HostConfig
