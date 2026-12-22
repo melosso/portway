@@ -231,4 +231,18 @@ public class EnvironmentSettingsProviderTests : IDisposable
                 readerBlocked.Set();
         }
     }
+
+    [Fact]
+    public async Task EnvironmentName_ResolvesSettingsWithoutCaseMatch()
+    {
+        var folder = Path.Combine(_environmentsDir, "WMS");
+        Directory.CreateDirectory(folder);
+        await File.WriteAllTextAsync(Path.Combine(folder, "settings.json"),
+            """{"ServerName":"localhost","ConnectionString":"Server=x;Database=y;","Authentication":{"Enabled":true,"OverrideGlobalToken":true,"Methods":[]}}""", TestContext.Current.CancellationToken);
+        var provider = CreateProvider();
+
+        Assert.True((await provider.GetEnvironmentConfigAsync("wms"))?.Authentication?.OverrideGlobalToken);
+        Assert.Equal("Server=x;Database=y;", (await provider.LoadEnvironmentOrThrowAsync("Wms")).ConnectionString);
+        Assert.Null(await provider.GetEnvironmentConfigAsync("wms2"));
+    }
 }

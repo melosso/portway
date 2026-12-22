@@ -355,8 +355,21 @@ public sealed class EnvironmentSettingsProvider : IEnvironmentSettingsProvider
     public Task<EnvironmentConfig?> GetEnvironmentConfigAsync(string env) =>
         Task.FromResult(SettingsPathOf(env) is { } path && File.Exists(path) ? LoadFromJson(env) : null);
 
-    private string? SettingsPathOf(string env) =>
-        !env.Contains('/') && FileHandlerService.IsSafeRelativePath(env) ? Path.Combine(_basePath, env, "settings.json") : null;
+    private string? SettingsPathOf(string env)
+    {
+        if (env.Contains('/') || !FileHandlerService.IsSafeRelativePath(env))
+            return null;
+
+        var path = Path.Combine(_basePath, env, "settings.json");
+        if (File.Exists(path) || !Directory.Exists(_basePath))
+            return path;
+
+        var folder = Directory.EnumerateDirectories(_basePath)
+            .Where(d => Path.GetFileName(d).Equals(env, StringComparison.OrdinalIgnoreCase))
+            .Order(StringComparer.Ordinal)
+            .FirstOrDefault();
+        return folder is null ? path : Path.Combine(folder, "settings.json");
+    }
 
     public async Task<string?> GetSecretAsync(string env, string name, CancellationToken cancellationToken = default)
     {
