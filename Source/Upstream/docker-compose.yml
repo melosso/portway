@@ -1,0 +1,26 @@
+name: portway-upstream
+
+services:
+  sql:
+    image: mcr.microsoft.com/mssql/server:2025-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: MyS3cr3tP4ssW0Rd#
+    ports:
+      - "127.0.0.1:1433:1433"
+    healthcheck:
+      test: ["CMD", "/opt/mssql-tools18/bin/sqlcmd", "-C", "-U", "sa", "-P", "MyS3cr3tP4ssW0Rd#", "-Q", "SELECT 1"]
+      interval: 5s
+      retries: 30
+
+  seed:
+    image: mcr.microsoft.com/mssql/server:2025-latest
+    depends_on:
+      sql:
+        condition: service_healthy
+    environment:
+      SQLCMDPASSWORD: MyS3cr3tP4ssW0Rd#
+    volumes:
+      - ./sql:/sql:ro,z
+      - ../PortwayApi/endpoints/SQL:/endpoints:ro,z
+    entrypoint: ["/bin/bash", "/sql/seed.sh"]

@@ -19,17 +19,20 @@ public static class SqlInputValidator
             return (false, "Request body cannot be empty", null);
         }
 
+        if (data.ValueKind != JsonValueKind.Object)
+            return (false, "Request body must be a JSON object", null);
+
+        var (aliasToDatabase, databaseToAlias) = ColumnMappingHelper.ParseColumnMappings(endpoint.AllowedColumns);
+        var values = data.EnumerateObject().ToLookup(p => ColumnMappingHelper.PublicName(p.Name, aliasToDatabase, databaseToAlias), p => p.Value, StringComparer.OrdinalIgnoreCase);
+
         // Check required columns for POST (CREATE) operations
         if (httpMethod.Equals("POST", StringComparison.OrdinalIgnoreCase) && endpoint.RequiredColumns != null)
         {
             foreach (var requiredColumn in endpoint.RequiredColumns)
             {
-                bool hasProperty = data.TryGetProperty(requiredColumn, out var propValue);
-                bool isEmpty = !hasProperty ||
-                            propValue.ValueKind == JsonValueKind.Null ||
-                            (propValue.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(propValue.GetString()));
-
-                if (isEmpty)
+                var supplied = values[requiredColumn];
+                if (!supplied.Any() || supplied.Any(v => v.ValueKind == JsonValueKind.Null
+                    || (v.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(v.GetString()))))
                 {
                     errors.Add(new ValidationDetail(requiredColumn, $"{requiredColumn} is required"));
                 }
@@ -67,10 +70,9 @@ public static class SqlInputValidator
             {
                 string columnName = validation.Key;
 
-                if (data.TryGetProperty(columnName, out var propValue) &&
-                    propValue.ValueKind == JsonValueKind.String)
+                foreach (var supplied in values[columnName].Where(v => v.ValueKind == JsonValueKind.String))
                 {
-                    string? value = propValue.GetString();
+                    string? value = supplied.GetString();
 
                     if (!string.IsNullOrEmpty(value) && !string.IsNullOrEmpty(validation.Value.Regex)
                         && !ConfigPattern.IsMatch(value, validation.Value.Regex, columnName))

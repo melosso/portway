@@ -1,6 +1,6 @@
 {
   "Type": "Composite",
-  "Url": "http://localhost:8020/services/Exact.Entity.REST.EG",
+  "Url": "http://localhost:8020/erp",
   "Methods": [
     "POST"
   ],
@@ -25,7 +25,7 @@
         "Method": "POST",
         "SourceProperty": "Header",
         "TemplateTransformations": {
-          "TransactionKey": "$prev.CreateOrderLines.0.d.TransactionKey"
+          "TransactionKey": "$prev.CreateFinancialLine.0.d.TransactionKey"
         }
       }
     ]

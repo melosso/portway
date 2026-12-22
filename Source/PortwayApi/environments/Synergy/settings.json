@@ -1,8 +1,0 @@
-{
-  "ConnectionString": "Server=localhost;Database=Synergy;UID=sa;PWD=MyS3cr3tP4ssW0Rd#;Connection Timeout=15;TrustServerCertificate=true;",
-  "ServerName": "localhost",
-  "Headers": {
-    "Origin": "Portway"
-  },
-  "Encrypt": false
-}

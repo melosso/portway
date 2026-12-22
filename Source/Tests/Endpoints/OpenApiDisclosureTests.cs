@@ -17,7 +17,7 @@ public class OpenApiDisclosureTests : ApiTestBase
     [Fact]
     public async Task Document_NamesNoBackingInfrastructure()
     {
-        SetAllowedEnvironments("500", "700", "Synergy", "WMS");
+        SetAllowedEnvironments("500", "700", "CRM", "WMS");
 
         var response = await _client.GetAsync("/docs/openapi.json", TestContext.Current.CancellationToken);
         var document = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);

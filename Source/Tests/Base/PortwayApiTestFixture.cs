@@ -106,7 +106,7 @@ public class PortwayApiTestFixture : IDisposable
 
         // Create a sample Proxy endpoint configuration for tests
         string proxyEntityContent = @"{ 
-            ""Url"": ""http://localhost:8020/services/Exact.Entity.REST.EG/Account"", 
+            ""Url"": ""http://localhost:8020/erp/Account"", 
             ""Methods"": [""GET"", ""POST"", ""PUT"", ""DELETE"",""MERGE""] 
         }";
 

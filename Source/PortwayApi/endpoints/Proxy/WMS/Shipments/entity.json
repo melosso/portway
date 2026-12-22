@@ -3,6 +3,9 @@
   "FallbackUrls": [
     "http://localhost:8021/api/shipments"
   ],
+  "Headers": {
+    "Authorization": "Bearer portway-upstream-token"
+  },
   "Retry": {
     "Attempts": 2,
     "DelayMs": 200

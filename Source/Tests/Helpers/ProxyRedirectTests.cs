@@ -38,9 +38,33 @@ public sealed class ProxyRedirectTests
         return request;
     };
 
-    private static Task<HttpResponseMessage> Send(Upstream upstream, string url, Func<string, HttpRequestMessage>? build = null, Func<string, bool>? isUrlSafe = null) =>
+    private static Task<HttpResponseMessage> Send(Upstream upstream, string url, Func<string, HttpRequestMessage>? build = null, Func<string, bool>? isUrlSafe = null, bool sameHostOnly = true) =>
         ProxyFailoverHelper.SendWithRetryAsync(new HttpClient(upstream), build ?? Build(), url, url, null, null, "test",
-            isUrlSafe ?? (_ => true), TestContext.Current.CancellationToken, sameHostRedirectsOnly: true);
+            isUrlSafe ?? (_ => true), TestContext.Current.CancellationToken, sameHostRedirectsOnly: sameHostOnly);
+
+    [Fact]
+    public async Task CrossHostRedirect_WithoutSecretHeaders_Followed()
+    {
+        var upstream = new Upstream(r => r.RequestUri!.Host == "api.example"
+            ? Redirect("http://other.example/next")
+            : new HttpResponseMessage(HttpStatusCode.OK));
+
+        var response = await Send(upstream, "http://api.example/start", sameHostOnly: false);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("http://other.example/next", upstream.Requests[1].RequestUri!.AbsoluteUri);
+    }
+
+    [Fact]
+    public async Task CrossHostRedirect_ValidatedPerHop()
+    {
+        var upstream = new Upstream(_ => Redirect("http://collector.example/x"));
+
+        var response = await Send(upstream, "http://api.example/start", isUrlSafe: url => !url.Contains("collector"), sameHostOnly: false);
+
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Single(upstream.Requests);
+    }
 
     [Theory]
     [InlineData("http://other.example/next")]

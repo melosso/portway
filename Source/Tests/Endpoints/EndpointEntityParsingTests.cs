@@ -40,4 +40,21 @@ public class EndpointEntityParsingTests
         Assert.NotNull(definition);
         Assert.Equal(["Cost"], definition.ResponseTransforms?.Mask);
     }
+
+    [Fact]
+    public void SqlEntity_LoadsColumnRulesByPublicName()
+    {
+        var definition = EndpointHandler.ParseSqlEndpointDefinition("""
+            {
+              "DatabaseObjectName": "Items",
+              "AllowedColumns": ["ItemCode;Code", "Email"],
+              "RequiredColumns": ["ItemCode", "code", "email", ""],
+              "ColumnValidation": { "ItemCode": { "regex": "^[A-Z]+$" }, "Email": null }
+            }
+            """);
+
+        Assert.NotNull(definition);
+        Assert.Equal(["Code", "Email"], definition.RequiredColumns);
+        Assert.Equal(["Code"], definition.ColumnValidation?.Keys);
+    }
 }

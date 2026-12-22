@@ -186,12 +186,24 @@ public static partial class EndpointHandler
             throw new InvalidOperationException($"Endpoint configuration is invalid: {errors}");
         }
 
+        var (aliasToDatabase, databaseToAlias) = ColumnMappingHelper.ParseColumnMappings(entity.AllowedColumns);
+        string PublicName(string name) => ColumnMappingHelper.PublicName(name.Trim(), aliasToDatabase, databaseToAlias);
+
+        var columnValidation = new Dictionary<string, ColumnValidationRule>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (column, rule) in entity.ColumnValidation ?? [])
+        {
+            if (rule is not null)
+                columnValidation[PublicName(column)] = rule;
+        }
+
         var definition = new EndpointDefinition
         {
             Type = EndpointType.SQL,
             DatabaseObjectName = entity.DatabaseObjectName,
             DatabaseSchema = schema,
             AllowedColumns = entity.AllowedColumns ?? [],
+            RequiredColumns = entity.RequiredColumns?.Where(c => !string.IsNullOrWhiteSpace(c)).Select(PublicName).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            ColumnValidation = columnValidation,
             Procedure = entity.Procedure,
             PrimaryKey = entity.PrimaryKey,
             WriteMode = entity.WriteMode,

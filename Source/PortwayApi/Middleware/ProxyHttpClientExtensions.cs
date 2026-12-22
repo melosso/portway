@@ -7,7 +7,6 @@ namespace PortwayApi.Middleware;
 public static class ProxyHttpClientExtensions
 {
     public const string Client = "ProxyClient";
-    public const string NoRedirectClient = "ProxyClientNoRedirect";
 
     public static IServiceCollection AddPortwayProxyHttpClient(
         this IServiceCollection services,
@@ -29,19 +28,18 @@ public static class ProxyHttpClientExtensions
         if (useCredentials)
             Log.Information("Configuring proxy with explicit credentials for user: {Username}@{Domain}", proxyUsername, proxyDomain);
 
-        foreach (var (name, allowRedirect) in new[] { (Client, true), (NoRedirectClient, false) })
-        {
-            services.AddHttpClient(name)
-                .ConfigurePrimaryHttpMessageHandler(sp => new SocketsHttpHandler
-                {
-                    UseProxy = useCredentials,
-                    Credentials = useCredentials ? new NetworkCredential(proxyUsername, proxyPassword, proxyDomain) : CredentialCache.DefaultNetworkCredentials,
-                    PreAuthenticate = true,
-                    AllowAutoRedirect = allowRedirect,
-                    PooledConnectionLifetime = TimeSpan.FromMinutes(10),
-                    ConnectCallback = sp.GetRequiredService<UrlValidator>().ConnectAsync
-                });
-        }
+        services.AddHttpClient(Client)
+            .ConfigurePrimaryHttpMessageHandler(sp => new SocketsHttpHandler
+            {
+                UseProxy = useCredentials,
+                Credentials = useCredentials ? new NetworkCredential(proxyUsername, proxyPassword, proxyDomain) : CredentialCache.DefaultNetworkCredentials,
+                PreAuthenticate = true,
+                // redirects are followed by SendWithRetryAsync so every hop is validated against the network policy
+                AllowAutoRedirect = false,
+                AutomaticDecompression = DecompressionMethods.All,
+                PooledConnectionLifetime = TimeSpan.FromMinutes(10),
+                ConnectCallback = sp.GetRequiredService<UrlValidator>().ConnectAsync
+            });
 
         return services;
     }

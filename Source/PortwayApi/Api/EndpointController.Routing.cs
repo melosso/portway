@@ -295,12 +295,10 @@ public sealed partial class EndpointController
                 return NotFound();
             }
 
-            var endpointPath = endpoint.ConfigDirectory ?? Path.Combine(EndpointHandler.DirectoryOf(EndpointType.Static), endpointName);
-
             var contentFile = endpoint.Properties!["ContentFile"].ToString()!;
-            var contentFilePath = Path.Combine(endpointPath, contentFile);
+            var contentFilePath = StaticRequestHandler.ResolveContentPath(endpoint, endpointName);
 
-            if (!System.IO.File.Exists(contentFilePath))
+            if (contentFilePath is null || !System.IO.File.Exists(contentFilePath))
             {
                 return NotFound();
             }

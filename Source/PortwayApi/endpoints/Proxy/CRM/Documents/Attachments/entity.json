@@ -1,6 +1,6 @@
 {
   "Type": "Composite",
-  "Url": "http://localhost/Synergy/services/Exact.Entity.REST.svc",
+  "Url": "http://localhost:8020/crm",
   "Methods": [
     "POST"
   ],
@@ -34,15 +34,15 @@
     ]
   },
   "AllowedEnvironments": [
-    "Synergy"
+    "CRM"
   ],
   "Documentation": {
-    "TagDescription": "**Document Attachment**\n\nAttach a file to a new document in Exact Synergy. Internally creates a Binary (file storage), a Document record, and a DocumentAttachment (the link between them).",
+    "TagDescription": "**Document Attachment**\n\nAttach a file to a new document in the CRM system. Internally creates a Binary (file storage), a Document record, and a DocumentAttachment (the link between them).",
     "MethodDescriptions": {
       "POST": "Attach a file to a new document"
     },
     "MethodDocumentation": {
-      "POST": "Provide the file content under `Binary`, the document metadata (type, subject) under `Document`, and the file name/extension under `Attachment`. The endpoint handles the three Exact API calls in order and wires the IDs together automatically."
+      "POST": "Provide the file content under `Binary`, the document metadata (type, subject) under `Document`, and the file name/extension under `Attachment`. The endpoint handles the three CRM API calls in order and wires the IDs together automatically."
     }
   },
   "DisplayName": "Document attachments",

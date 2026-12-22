@@ -4,7 +4,10 @@
       "commandName": "Project",
       "launchBrowser": true,
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "PORTWAY_PROXY_USERNAME": "portway",
+        "PORTWAY_PROXY_PASSWORD": "Portway-Dev-1",
+        "PORTWAY_PROXY_DOMAIN": "DEV"
       }
     }
   }

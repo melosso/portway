@@ -68,7 +68,7 @@ jobs:
       run: |
         echo "Pruning environments..."
         for dir in publish_*; do
-          rm -rf ${{ github.workspace }}/$dir/environments/{500,700,Synergy}
+          rm -rf ${{ github.workspace }}/$dir/environments/{500,700,CRM}
         done
 
     - name: Remove Meta Files

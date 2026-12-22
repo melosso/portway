@@ -14,7 +14,7 @@ public class OpenApiTagTests : ApiTestBase
 {
     private async Task<JsonDocument> GetDocumentAsync()
     {
-        SetAllowedEnvironments("500", "700", "WMS", "Synergy");
+        SetAllowedEnvironments("500", "700", "WMS", "CRM");
         var response = await _client.GetAsync("/docs/openapi.json", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
@@ -191,7 +191,7 @@ public class OpenApiTagTests : ApiTestBase
     [Fact]
     public async Task NestedNamespace_NestsUnderItsParentGroup()
     {
-        SetAllowedEnvironments("500", "700", "Synergy");
+        SetAllowedEnvironments("500", "700", "CRM");
         using var doc = JsonDocument.Parse(await _client.GetStringAsync("/docs/openapi.json", TestContext.Current.CancellationToken));
         var tags = Tags(doc);
 

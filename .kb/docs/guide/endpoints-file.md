@@ -47,6 +47,8 @@ Downloads, deletes and listings are restricted to the `BaseDirectory` segments b
 
 In this example, requests for tenant `ACME` are restricted to `invoices/ACME`.
 
+Gateway files are hidden even when a scope contains them: `auth.db`, `mcp.db`, `metrics.db`, `portway.key`, `.env`, and the `tokens/`, `.core/`, `.backups/` and `environments/` folders. Reads, listings, deletes and overwrites skip them, so an absolute `BaseDirectory` at the application directory cannot leak key material or replace the credentials database.
+
 ### Storage behavior
 
 | Aspect | Behavior |

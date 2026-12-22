@@ -8,5 +8,6 @@
   <Folder Name="/Source/">
     <Project Path="Source/PortwayApi/PortwayApi.csproj" />
     <Project Path="Source/Tests/PortwayApi.Tests.csproj" />
+    <Project Path="Source/Upstream/Upstream.csproj" />
   </Folder>
 </Solution>

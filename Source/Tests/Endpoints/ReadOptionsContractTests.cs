@@ -60,7 +60,7 @@ public sealed class ReadOptionsContractTests : ApiTestBase, IDisposable
         }));
 
         EndpointHandler.ReloadAllEndpoints();
-        SetAllowedEnvironments(Env, "700", "Synergy");
+        SetAllowedEnvironments(Env, "700", "CRM");
 
         var converter = new ODataToSqlConverter([new SqliteProvider()]);
         _mockODataToSqlConverter

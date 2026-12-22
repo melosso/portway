@@ -68,7 +68,7 @@ public class QueryEndpointTests : ApiTestBase
     [Fact]
     public async Task Query_StaticEndpoint_RoutesToReadPath()
     {
-        SetAllowedEnvironments("500", "700", "Synergy");
+        SetAllowedEnvironments("500", "700", "CRM");
 
         var response = await _client.SendAsync(Query("/api/500/Masterdata/CostCenters"), TestContext.Current.CancellationToken);
 

@@ -55,8 +55,7 @@ public static class ProxyFailoverHelper
                 try
                 {
                     var response = await client.SendAsync(buildRequest(targetUrl), ct);
-                    if (sameHostRedirectsOnly)
-                        response = await FollowSameHostRedirectsAsync(client, buildRequest, targetUrl, response, isUrlSafe, ct);
+                    response = await FollowRedirectsAsync(client, buildRequest, targetUrl, response, isUrlSafe, sameHostRedirectsOnly, ct);
 
                     if (!failoverEnabled || lastTry || !IsTransientStatus((int)response.StatusCode))
                         return response;
@@ -83,15 +82,16 @@ public static class ProxyFailoverHelper
 
     public const int MaxRedirects = 5;
 
-    public static string ClientName(bool sameHostRedirectsOnly) =>
-        sameHostRedirectsOnly ? Middleware.ProxyHttpClientExtensions.NoRedirectClient : Middleware.ProxyHttpClientExtensions.Client;
-
-    internal static async Task<HttpResponseMessage> FollowSameHostRedirectsAsync(
+    /// <summary>
+    /// Follows redirects while every hop passes the network policy; another host is only followed when secrets are not attached, and any other redirect is returned to the client
+    /// </summary>
+    internal static async Task<HttpResponseMessage> FollowRedirectsAsync(
         HttpClient client,
         Func<string, HttpRequestMessage> buildRequest,
         string templateUrl,
         HttpResponseMessage response,
         Func<string, bool> isUrlSafe,
+        bool sameHostRedirectsOnly,
         CancellationToken ct)
     {
         var current = response.RequestMessage?.RequestUri ?? new Uri(templateUrl);
@@ -100,9 +100,9 @@ public static class ProxyFailoverHelper
         for (var hop = 0; hop < MaxRedirects && IsRedirect((int)response.StatusCode) && response.Headers.Location is { } location; hop++)
         {
             var next = location.IsAbsoluteUri ? location : new Uri(current, location);
-            if (!IsSameHostOrUpgrade(current, next) || !isUrlSafe(next.AbsoluteUri))
+            if (!isUrlSafe(next.AbsoluteUri) || (sameHostRedirectsOnly && !IsSameHostOrUpgrade(current, next)))
             {
-                Log.Debug("Redirect to another host is returned to the client");
+                Log.Debug("Redirect target is not followed and is returned to the client");
                 return response;
             }
 

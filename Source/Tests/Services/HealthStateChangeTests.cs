@@ -28,7 +28,7 @@ public class HealthStateChangeTests
     {
         var last = "500";
 
-        Assert.True(HealthCheckService.StateChanged(ref last, ["500", "Synergy"], out _));
+        Assert.True(HealthCheckService.StateChanged(ref last, ["500", "CRM"], out _));
         Assert.True(HealthCheckService.StateChanged(ref last, [], out var current));
         Assert.Equal("", current);
     }

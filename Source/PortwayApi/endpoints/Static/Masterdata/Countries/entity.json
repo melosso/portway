@@ -6,7 +6,7 @@
   "AllowedEnvironments": [
     "500",
     "700",
-    "Synergy"
+    "CRM"
   ],
   "Documentation": {
     "TagDescription": "**Mock Countries API**\n\nStatic country data for testing frontend applications and API simulation.\n\nSupports OData filtering: $filter, $select, $orderby, $top, $skip",

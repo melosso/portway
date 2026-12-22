@@ -59,7 +59,7 @@ A secret reference in `Url` or `FallbackUrls` must be a query value. A reference
 
 ### Redirects
 
-A request with a secret reference, or with an environment or endpoint header whose name contains `key`, `token`, `auth`, `secret`, `password` or a similar term, follows redirects to the same host and port, and from `http` to `https` on the same host, for at most 5 hops. Every hop is checked against the network access policy. Any other redirect is returned to the client. `303`, and `301` or `302` after a `POST`, continue as `GET` without a body; `307` and `308` resend the method and body. Other requests follow redirects.
+A request with a secret reference, or with an environment or endpoint header whose name contains `key`, `token`, `auth`, `secret`, `password` or a similar term, follows redirects to the same host and port, and from `http` to `https` on the same host, for at most 5 hops. Every hop is checked against the network access policy. Any other redirect is returned to the client. Other requests follow redirects to any host that passes the network access policy, and every hop is checked the same way. `303`, and `301` or `302` after a `POST`, continue as `GET` without a body; `307` and `308` resend the method and body.
 
 ### OData on proxy endpoints
 

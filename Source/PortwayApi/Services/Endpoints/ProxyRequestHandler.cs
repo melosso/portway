@@ -605,7 +605,7 @@ public sealed class ProxyRequestHandler
         var urlSecrets = await _environmentSettingsProvider.FetchSecretsAsync(env, (endpointConfig.FallbackUrls ?? []).Prepend(endpointConfig.Url), context.RequestAborted);
         var sameHostRedirectsOnly = (endpointConfig.FallbackUrls ?? []).Prepend(endpointConfig.Url).Any(SecretReference.ContainsReference)
             || envHeaders.Concat(entityHeaders).Any(h => SecretReference.ContainsReference(h.Value) || HeaderPolicy.IsSensitiveName(h.Key));
-        var client = _httpClientFactory.CreateClient(ProxyFailoverHelper.ClientName(sameHostRedirectsOnly));
+        var client = _httpClientFactory.CreateClient(Middleware.ProxyHttpClientExtensions.Client);
 
         // environment and endpoint headers replace client headers of the same name
         var configuredHeaders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

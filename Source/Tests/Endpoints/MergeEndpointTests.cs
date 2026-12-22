@@ -30,6 +30,19 @@ public class MergeEndpointTests : ApiTestBase
         Assert.NotEqual(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
+    [Fact]
+    public async Task Post_SqlEndpointWithoutRequiredColumn_Returns422()
+    {
+        SetAllowedEnvironments("WMS");
+
+        var response = await _client.PostAsync("/api/WMS/WMS/Bins", new StringContent("{\"Code\":\"X\"}", Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Contains("Zone is required", body);
+        Assert.Contains("CapacityUnits is required", body);
+    }
+
     // A GET-only SQL endpoint rejects MERGE with 405, gated on its declared methods
     [Fact]
     public async Task Merge_SqlEndpointWithoutMerge_Returns405()

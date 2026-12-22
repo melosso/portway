@@ -1,5 +1,5 @@
 {
-    "Url": "http://localhost/Synergy/services/Exact.Entity.REST.svc/DocumentAttachment",
+    "Url": "http://localhost:8020/crm/DocumentAttachment",
     "Methods": ["POST"],
     "Hidden": true,
     "Documentation": {

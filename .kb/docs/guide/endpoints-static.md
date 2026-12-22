@@ -35,6 +35,8 @@ endpoints/Static/ProductionMachine/
 
 All properties, types and defaults: [Entity configuration](/reference/entity-config#static).
 
+`ContentFile` resolves against the endpoint folder and may use `..` to reach a file elsewhere. The gateway's own files stay hidden: `auth.db`, `mcp.db`, `metrics.db`, `portway.key`, `.env`, and the `tokens/`, `.core/`, `.backups/` and `environments/` folders answer 404.
+
 ## Supported content types
 
 | Format | MIME type | OData filtering |

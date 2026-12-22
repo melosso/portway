@@ -1,5 +1,5 @@
 {
-    "Url": "http://localhost/Synergy/services/Exact.Entity.REST.svc/Document",
+    "Url": "http://localhost:8020/crm/Document",
     "Methods": ["POST"],
     "Hidden": true,
     "Documentation": {

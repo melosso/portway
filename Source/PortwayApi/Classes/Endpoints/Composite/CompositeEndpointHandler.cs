@@ -305,7 +305,7 @@ public sealed class CompositeEndpointHandler
 
         var sameHostRedirectsOnly = secrets.Count > 0 || headers.Keys.Any(HeaderPolicy.IsSensitiveName)
             || (endpoint.FallbackUrls ?? []).Prepend(endpoint.Url).Any(SecretReference.ContainsReference);
-        var client = _httpClientFactory.CreateClient(ProxyFailoverHelper.ClientName(sameHostRedirectsOnly));
+        var client = _httpClientFactory.CreateClient(Middleware.ProxyHttpClientExtensions.Client);
 
         // Prepare the URL for the request
         string fullUrl = endpoint.Url;
@@ -525,8 +525,8 @@ public sealed class CompositeEndpointHandler
                 // Convert to JSON string for processing
                 string jsonString = JsonSerializer.Serialize(stepResult);
 
-                // Find all the endpoints used in this composite process
-                foreach (var endpoint in endpointMap)
+                // Longest URL first, a service root also matches the URLs of its entities
+                foreach (var endpoint in endpointMap.OrderByDescending(e => e.Value.Url.Length))
                 {
                     // Skip endpoints that are not relevant to this step
                     if (jsonString.IndexOf(endpoint.Value.Url, StringComparison.OrdinalIgnoreCase) < 0)

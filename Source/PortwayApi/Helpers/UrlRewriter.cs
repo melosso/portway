@@ -35,27 +35,12 @@ public static partial class UrlRewriter
             newBaseUrl = newBaseUrl.TrimEnd('/');
             newPath = newPath.TrimEnd('/');
 
-            // Build the full URLs
-            var fullOriginalUrl = string.IsNullOrEmpty(originalPath)
-                ? originalBaseUrl
-                : $"{originalBaseUrl}/{originalPath}";
-
+            var fullOriginalUrl = $"{originalBaseUrl}/{originalPath.TrimStart('/')}".TrimEnd('/');
             var fullNewUrl = $"{newBaseUrl}{newPath}";
 
-            // 1. Replace full URLs (with scheme, host, port, path)
-            // Interpreted scan costs ~0.7 ms per 30 KB
-            var fullUrlPattern = @"(\"")?(" + Regex.Escape(fullOriginalUrl) + @"(\/[^\""\s]*)?)(\""|[\s,}])";
+            // 1. Replace the endpoint URL, a longer entity name does not match
             if (content.Contains(fullOriginalUrl, StringComparison.Ordinal))
-            {
-                content = Regex.Replace(content, fullUrlPattern, m =>
-                {
-                    var hasQuotes = m.Groups[1].Success;
-                    var path = m.Groups[3].Value;
-                    var end = m.Groups[4].Value;
-
-                    return (hasQuotes ? "\"" : "") + fullNewUrl + path + end;
-                });
-            }
+                content = Regex.Replace(content, Regex.Escape(fullOriginalUrl) + @"(?![\w.~%-])", _ => fullNewUrl);
 
             // 2. Replace base URL only (when paths might be dynamic)
             var baseUrlPattern = @"(\"")?(" + Regex.Escape(originalBaseUrl) + @")(\/[^\""\s]*)(\""|[\s,}])";

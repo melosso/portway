@@ -23,6 +23,12 @@ public class SqlInputValidatorTests
         Assert.Equal("Request body cannot be empty", msg);
     }
 
+    [Theory]
+    [InlineData("[1]")]
+    [InlineData("\"x\"")]
+    public void Validate_NonObjectBody_ReturnsFalse(string body) =>
+        Assert.Equal("Request body must be a JSON object", SqlInputValidator.Validate(Parse(body), EmptyEndpoint(), "POST").ErrorMessage);
+
     // required columns
 
     [Fact]
@@ -69,6 +75,31 @@ public class SqlInputValidatorTests
         var ep = new EndpointDefinition { RequiredColumns = ["Name"] };
         var (isValid, _, _) = SqlInputValidator.Validate(Parse("""{"Age":5}"""), ep, "PUT");
         Assert.True(isValid);
+    }
+
+    private static EndpointDefinition AliasedEndpoint() => new()
+    {
+        AllowedColumns = ["EmailAddress;Email"],
+        RequiredColumns = ["Email"],
+        ColumnValidation = new Dictionary<string, ColumnValidationRule> { ["Email"] = new() { Regex = "@" } }
+    };
+
+    [Theory]
+    [InlineData("""{"Email":"a@b"}""")]
+    [InlineData("""{"email":"a@b"}""")]
+    [InlineData("""{"EmailAddress":"a@b"}""")]
+    public void Validate_RequiredColumn_AcceptsEveryAllowedName(string body) =>
+        Assert.True(SqlInputValidator.Validate(Parse(body), AliasedEndpoint(), "POST").IsValid);
+
+    [Theory]
+    [InlineData("""{"email":"nope"}""")]
+    [InlineData("""{"EmailAddress":"nope"}""")]
+    [InlineData("""{"Email":"a@b","email":"nope"}""")]
+    public void Validate_Regex_ChecksEveryAllowedName(string body)
+    {
+        var (isValid, _, errors) = SqlInputValidator.Validate(Parse(body), AliasedEndpoint(), "PUT");
+        Assert.False(isValid);
+        Assert.Equal("Email", Assert.Single(errors!).Field);
     }
 
     // allowed columns

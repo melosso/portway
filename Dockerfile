@@ -63,7 +63,7 @@ COPY Source/PortwayApi/environments/500/settings.json /app/environments/prod/
 RUN sed -i 's/500/prod/g' /app/environments/prod/settings.json && \
     sed -i 's/500/prod/g' /app/environments/settings.json && \
     sed -i 's/, "700"//g' /app/environments/settings.json && \
-    sed -i 's/, "Synergy"//g' /app/environments/settings.json
+    sed -i 's/, "CRM"//g' /app/environments/settings.json
 
 # Set proper permissions
 RUN chmod -R 755 /app /opt/portway /usr/local/bin/portway-start

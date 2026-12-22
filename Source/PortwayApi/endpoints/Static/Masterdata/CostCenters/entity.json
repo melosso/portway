@@ -7,7 +7,7 @@
   "AllowedEnvironments": [
     "500",
     "700",
-    "Synergy"
+    "CRM"
   ],
   "Documentation": {
     "TagDescription": "Cost center codes.",

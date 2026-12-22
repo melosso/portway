@@ -151,7 +151,7 @@ public partial class HttpStandardsGuardTests : ApiTestBase
     [Fact]
     public async Task OpenApiDocument_DocumentsIdempotencyKeyOnEveryPostPatchAndMerge()
     {
-        SetAllowedEnvironments("500", "700", "Synergy", "WMS");
+        SetAllowedEnvironments("500", "700", "CRM", "WMS");
         var response = await _client.GetAsync("/docs/openapi.json", TestContext.Current.CancellationToken);
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
@@ -171,7 +171,7 @@ public partial class HttpStandardsGuardTests : ApiTestBase
     [Fact]
     public async Task OpenApiDocument_DocumentsIfMatchOnEveryUnsafeOperation()
     {
-        SetAllowedEnvironments("500", "700", "Synergy", "WMS");
+        SetAllowedEnvironments("500", "700", "CRM", "WMS");
         var response = await _client.GetAsync("/docs/openapi.json", TestContext.Current.CancellationToken);
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 

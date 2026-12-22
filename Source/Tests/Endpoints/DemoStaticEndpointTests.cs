@@ -16,7 +16,7 @@ public class DemoStaticEndpointTests : ApiTestBase
 
     public DemoStaticEndpointTests()
     {
-        SetAllowedEnvironments("500", "700", "Synergy");
+        SetAllowedEnvironments("500", "700", "CRM");
     }
 
     [Fact]
@@ -31,13 +31,13 @@ public class DemoStaticEndpointTests : ApiTestBase
     }
 
     [Fact]
-    public async Task GetCostCenters_SynergyEnvironment_NotUnauthorizedOrBadRequest()
+    public async Task GetCostCenters_CrmEnvironment_NotUnauthorizedOrBadRequest()
     {
-        // Arrange: Synergy is also in AllowedEnvironments for this endpoint
-        SetAllowedEnvironments("500", "700", "Synergy");
+        // Arrange: CRM is also in AllowedEnvironments for this endpoint
+        SetAllowedEnvironments("500", "700", "CRM");
 
         // Act
-        var response = await _client.GetAsync($"/api/Synergy/{EndpointPath}", TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync($"/api/CRM/{EndpointPath}", TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotEqual(HttpStatusCode.Unauthorized, response.StatusCode);
@@ -47,8 +47,8 @@ public class DemoStaticEndpointTests : ApiTestBase
     [Fact]
     public async Task GetCostCenters_EnvironmentNotInEndpointAllowedList_ReturnsBadRequest()
     {
-        // Arrange: WMS is globally allowed but CostCenters only permits 500, 700, Synergy
-        SetAllowedEnvironments("500", "700", "Synergy", "WMS");
+        // Arrange: WMS is globally allowed but CostCenters only permits 500, 700, CRM
+        SetAllowedEnvironments("500", "700", "CRM", "WMS");
 
         // Act
         var response = await _client.GetAsync($"/api/WMS/{EndpointPath}", TestContext.Current.CancellationToken);

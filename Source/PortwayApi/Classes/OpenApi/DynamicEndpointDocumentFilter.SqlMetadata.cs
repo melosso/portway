@@ -395,7 +395,7 @@ public sealed partial class DynamicEndpointDocumentFilter
             Helpers.ColumnMappingHelper.ParseColumnMappings(allowedColumns);
 
         // Add required columns from endpoint definition
-        if (endpoint.RequiredColumns != null)
+        if (method == "POST" && endpoint.RequiredColumns != null)
         {
             required.AddRange(endpoint.RequiredColumns);
         }

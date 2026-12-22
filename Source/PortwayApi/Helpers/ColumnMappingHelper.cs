@@ -230,6 +230,12 @@ public static class ColumnMappingHelper
     }
 
     /// <summary>
+    /// Public name of a column given by alias or database name, or the name itself if it is not mapped
+    /// </summary>
+    public static string PublicName(string name, Dictionary<string, string> aliasToDatabase, Dictionary<string, string> databaseToAlias) =>
+        databaseToAlias.GetValueOrDefault(aliasToDatabase.GetValueOrDefault(name, name), name);
+
+    /// <summary>
     /// Converts alias column names to database column names
     /// </summary>
     public static string ConvertAliasesToDatabaseColumns(string? aliasColumns, Dictionary<string, string> aliasToDatabase)

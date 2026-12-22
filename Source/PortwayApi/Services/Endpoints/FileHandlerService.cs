@@ -263,6 +263,9 @@ public class FileHandlerService : IDisposable
         if (!fullPath.StartsWith(baseRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal) && fullPath != baseRoot)
             throw new UnauthorizedAccessException("Access denied: resolved path escapes the configured base directory.");
 
+        if (FileSecretPaths.IsReserved(fullPath))
+            throw new InvalidOperationException($"{sanitizedFileName} is a gateway file and cannot be replaced");
+
         // Create directory if it doesn't exist
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath) ?? baseDirectory);
 
@@ -360,6 +363,7 @@ public class FileHandlerService : IDisposable
 
         return Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
             .Where(path => !path.EndsWith(PartialSuffix, StringComparison.Ordinal))
+            .Where(path => !FileSecretPaths.IsReserved(path))
             .Select(path => (Path: Path.GetFullPath(path), Relative: Path.GetRelativePath(folder, path).Replace('\\', '/')))
             .Where(f => string.IsNullOrEmpty(prefix) || f.Relative.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             .Select(f =>
@@ -502,7 +506,11 @@ public class FileHandlerService : IDisposable
     private string DiskPath(string environment, string filename)
     {
         if (Path.IsPathRooted(filename))
+        {
+            if (FileSecretPaths.IsReserved(filename))
+                throw new UnauthorizedAccessException("Access denied: reserved gateway file.");
             return filename;
+        }
 
         var storageRoot = Path.GetFullPath(_optionsMonitor.CurrentValue.StorageDirectory);
         var filePath = Path.GetFullPath(Path.Combine(storageRoot, environment, filename));

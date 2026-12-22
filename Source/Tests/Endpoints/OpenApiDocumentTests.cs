@@ -125,7 +125,7 @@ public class OpenApiDocumentTests : ApiTestBase
     [Fact]
     public async Task NonJsonStaticEndpoints_UseSerializedValueExamples()
     {
-        SetAllowedEnvironments("500", "700", "Synergy");
+        SetAllowedEnvironments("500", "700", "CRM");
 
         var response = await _client.GetAsync("/docs/openapi.json", TestContext.Current.CancellationToken);
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
@@ -153,7 +153,7 @@ public class OpenApiDocumentTests : ApiTestBase
     [Fact]
     public async Task FilterableStaticEndpoint_DocumentsQueryOperation()
     {
-        SetAllowedEnvironments("500", "700", "Synergy");
+        SetAllowedEnvironments("500", "700", "CRM");
 
         var response = await _client.GetAsync("/docs/openapi.json", TestContext.Current.CancellationToken);
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
@@ -192,7 +192,7 @@ public class OpenApiDocumentTests : ApiTestBase
     [Fact]
     public async Task EveryOperation_HasAuthoredSummary()
     {
-        SetAllowedEnvironments("500", "700", "Synergy", "WMS");
+        SetAllowedEnvironments("500", "700", "CRM", "WMS");
 
         var response = await _client.GetAsync("/docs/openapi.json", TestContext.Current.CancellationToken);
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
@@ -579,7 +579,7 @@ public class OpenApiDocumentTests : ApiTestBase
     [Fact]
     public async Task EveryErrorResponse_UsesTheSharedEnvelope()
     {
-        SetAllowedEnvironments("500", "700", "Synergy", "WMS");
+        SetAllowedEnvironments("500", "700", "CRM", "WMS");
 
         var response = await _client.GetAsync("/docs/openapi.json", TestContext.Current.CancellationToken);
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
@@ -613,7 +613,7 @@ public class OpenApiDocumentTests : ApiTestBase
     [Fact]
     public async Task EveryOperation_DocumentsRateLimit_CompositeOperationsUseStepEnvelope()
     {
-        SetAllowedEnvironments("500", "700", "Synergy", "WMS");
+        SetAllowedEnvironments("500", "700", "CRM", "WMS");
 
         var response = await _client.GetAsync("/docs/openapi.json", TestContext.Current.CancellationToken);
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
@@ -674,7 +674,7 @@ public class OpenApiDocumentTests : ApiTestBase
     [Fact]
     public async Task WebhookCreated_HasNoLocationHeader()
     {
-        SetAllowedEnvironments("500", "700", "Synergy", "WMS");
+        SetAllowedEnvironments("500", "700", "CRM", "WMS");
 
         using var doc = JsonDocument.Parse(await _client.GetStringAsync("/docs/openapi.json", TestContext.Current.CancellationToken));
         var created = doc.RootElement.GetProperty("paths").GetProperty("/api/{env}/Webhooks/Incoming/{webhookId}")
@@ -688,7 +688,7 @@ public class OpenApiDocumentTests : ApiTestBase
     [Fact]
     public async Task OperationIds_AreStable_UniqueAndDerivedFromTheRoute()
     {
-        SetAllowedEnvironments("500", "700", "Synergy", "WMS");
+        SetAllowedEnvironments("500", "700", "CRM", "WMS");
 
         var response = await _client.GetAsync("/docs/openapi.json", TestContext.Current.CancellationToken);
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
@@ -717,7 +717,7 @@ public class OpenApiDocumentTests : ApiTestBase
     [Fact]
     public async Task SqlGetById_IsDocumented_ForTablesAndViews()
     {
-        SetAllowedEnvironments("500", "700", "Synergy", "WMS");
+        SetAllowedEnvironments("500", "700", "CRM", "WMS");
 
         var response = await _client.GetAsync("/docs/openapi.json", TestContext.Current.CancellationToken);
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
@@ -745,7 +745,7 @@ public class OpenApiDocumentTests : ApiTestBase
     [Fact]
     public async Task SqlGet_DocumentsCount_AndTheHeadersItSends()
     {
-        SetAllowedEnvironments("500", "700", "Synergy", "WMS");
+        SetAllowedEnvironments("500", "700", "CRM", "WMS");
 
         var response = await _client.GetAsync("/docs/openapi.json", TestContext.Current.CancellationToken);
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
@@ -808,7 +808,7 @@ public class OpenApiDocumentTests : ApiTestBase
     [Fact]
     public async Task AllResponseDescriptions_AreStandardized()
     {
-        SetAllowedEnvironments("500", "700", "Synergy", "WMS");
+        SetAllowedEnvironments("500", "700", "CRM", "WMS");
 
         var response = await _client.GetAsync("/docs/openapi.json", TestContext.Current.CancellationToken);
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));

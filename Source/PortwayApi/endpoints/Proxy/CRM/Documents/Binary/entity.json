@@ -1,5 +1,5 @@
 {
-    "Url": "http://localhost/Synergy/services/Exact.Entity.REST.svc/Binary",
+    "Url": "http://localhost:8020/crm/Binary",
     "Methods": ["POST"],
     "Hidden": true,
     "Documentation": {

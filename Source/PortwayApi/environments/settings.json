@@ -1,6 +1,6 @@
 {
     "Environment": {
       "ServerName": "localhost",
-      "AllowedEnvironments": ["500", "700", "Synergy", "WMS"]
+      "AllowedEnvironments": ["500", "700", "CRM", "WMS"]
     }
 }

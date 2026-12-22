@@ -1,5 +1,5 @@
 {
-    "Url": "http://localhost:8020/services/Exact.Entity.REST.EG/SalesOrderHeader", 
+    "Url": "http://localhost:8020/erp/SalesOrderHeader", 
     "Methods": ["POST"],
     "Hidden": true,
     "Documentation": {

@@ -14,7 +14,7 @@ public class DisabledEndpointTests : ApiTestBase
 
     public DisabledEndpointTests()
     {
-        SetAllowedEnvironments("500", "700", "Synergy", "WMS");
+        SetAllowedEnvironments("500", "700", "CRM", "WMS");
     }
 
     [Fact]

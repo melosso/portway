@@ -130,7 +130,7 @@ public static partial class EndpointHandler
         {
             var compositeSample = new ExtendedEndpointEntity
             {
-                Url = "http://localhost:8020/services/Exact.Entity.REST.EG",
+                Url = "http://localhost:8020/erp",
                 Methods = new List<string> { "POST" },
                 Type = "Composite",
                 CompositeConfig = new CompositeDefinition

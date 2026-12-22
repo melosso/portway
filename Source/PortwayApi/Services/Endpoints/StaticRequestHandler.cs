@@ -45,6 +45,16 @@ public sealed class StaticRequestHandler
     }
 
     /// <summary>
+    /// Full path of the endpoint content file, or null when the file is a reserved gateway file
+    /// </summary>
+    internal static string? ResolveContentPath(EndpointDefinition endpoint, string endpointName)
+    {
+        var endpointPath = endpoint.ConfigDirectory ?? Path.Combine(EndpointHandler.DirectoryOf(EndpointType.Static), endpointName);
+        var path = Path.GetFullPath(Path.Combine(endpointPath, endpoint.Properties!["ContentFile"].ToString()!));
+        return FileSecretPaths.IsReserved(path) ? null : path;
+    }
+
+    /// <summary>
     /// Serves a resolved static endpoint request
     /// </summary>
     public async Task<IActionResult> HandleAsync(
@@ -60,14 +70,12 @@ public sealed class StaticRequestHandler
         Log.Debug("Static Content Request: {Url}", UrlRedaction.Redact(url));
 
         {
-            var endpointPath = endpoint.ConfigDirectory ?? Path.Combine(EndpointHandler.DirectoryOf(EndpointType.Static), endpointName);
-
             var contentFile = endpoint.Properties!["ContentFile"].ToString()!;
-            var contentFilePath = Path.Combine(endpointPath, contentFile);
+            var contentFilePath = ResolveContentPath(endpoint, endpointName);
 
-            if (!File.Exists(contentFilePath))
+            if (contentFilePath is null || !File.Exists(contentFilePath))
             {
-                Log.Warning("Content file not found: {FilePath}", contentFilePath);
+                Log.Warning("Content file not found: {FilePath}", contentFile);
                 return PortwayResults.NotFound($"Content file not found: {contentFile}");
             }
 

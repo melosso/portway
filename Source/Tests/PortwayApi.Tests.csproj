@@ -30,6 +30,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\PortwayApi\PortwayApi.csproj" />
+    <ProjectReference Include="..\Upstream\Upstream.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- NTLM without gss-ntlmssp on Linux -->
+    <RuntimeHostConfigurationOption Include="System.Net.Security.UseManagedNtlm" Value="true" />
   </ItemGroup>
 
 </Project>

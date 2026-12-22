@@ -1,8 +1,8 @@
 { 
-    "Url": "http://localhost/Synergy/services/Exact.Entity.REST.svc/Request", 
+    "Url": "http://localhost:8020/crm/Request", 
     "SupportsOData": true,
     "Methods": ["GET"],
-    "AllowedEnvironments": ["Synergy"],
+    "AllowedEnvironments": ["CRM"],
     "Documentation": {
         "TagDescription": "**Requests**\n\nAccess workflow information. Retrieve request records and integration data for cross-system synchronization and reporting.",
         "MethodDescriptions": {

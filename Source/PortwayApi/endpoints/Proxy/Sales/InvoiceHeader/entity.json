@@ -1,5 +1,5 @@
 {
-    "Url": "http://localhost:8020/services/Exact.Entity.REST.EG/InvoiceHeader", 
+    "Url": "http://localhost:8020/erp/InvoiceHeader", 
     "Methods": ["POST"],
     "Hidden": true,
     "Documentation": {

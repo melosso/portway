@@ -25,7 +25,7 @@ public static class HeaderPolicy
     public static readonly FrozenSet<string> StrippedFromUpstream = new[]
     {
         "Connection", "Keep-Alive", "Proxy-Authenticate", "TE", "Trailer", "Transfer-Encoding", "Upgrade",
-        "Content-Length", "Server", "X-Powered-By", "X-AspNet-Version", "X-AspNetMvc-Version",
+        "Content-Length", "Content-Encoding", "Server", "X-Powered-By", "X-AspNet-Version", "X-AspNetMvc-Version",
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     private static readonly FrozenSet<string> Reserved = new[]

@@ -11,7 +11,7 @@ public class ProxyQueryDocumentationTests : ApiTestBase
 {
     private async Task<JsonElement> GetOperationAsync(string path)
     {
-        SetAllowedEnvironments("500", "700", "Synergy");
+        SetAllowedEnvironments("500", "700", "CRM");
 
         var response = await _client.GetAsync("/docs/openapi.json");
         var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
@@ -64,7 +64,7 @@ public class ProxyQueryDocumentationTests : ApiTestBase
     [Fact]
     public async Task NoOperation_MixesQuerystringWithNamedQueryParameters()
     {
-        SetAllowedEnvironments("500", "700", "Synergy", "WMS");
+        SetAllowedEnvironments("500", "700", "CRM", "WMS");
 
         var response = await _client.GetAsync("/docs/openapi.json", TestContext.Current.CancellationToken);
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));

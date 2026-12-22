@@ -56,11 +56,11 @@ public class DemoCompositeEndpointTests : ApiTestBase
     [Fact]
     public async Task PostSalesInvoice_EnvironmentNotInAllowedList_ReturnsBadRequest()
     {
-        // Arrange: Synergy is globally allowed but Sales/Invoices only permits 500, 700
-        SetAllowedEnvironments("500", "700", "Synergy");
+        // Arrange: CRM is globally allowed but Sales/Invoices only permits 500, 700
+        SetAllowedEnvironments("500", "700", "CRM");
 
         // Act
-        var response = await _client.PostAsync($"/api/Synergy/{EndpointPath}", ValidInvoiceBody, TestContext.Current.CancellationToken);
+        var response = await _client.PostAsync($"/api/CRM/{EndpointPath}", ValidInvoiceBody, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);

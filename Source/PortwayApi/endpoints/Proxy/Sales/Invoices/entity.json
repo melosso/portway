@@ -1,6 +1,6 @@
 {
   "Type": "Composite",
-  "Url": "http://localhost:8020/services/Exact.Entity.REST.EG",
+  "Url": "http://localhost:8020/erp",
   "Methods": [
     "POST"
   ],

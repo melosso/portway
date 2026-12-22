@@ -4,7 +4,7 @@
   "NamespaceDisplayName": "Company",
   "NamespaceDescription": "Retrieve and manage company information and related organizational settings.",
   "Hidden": false,
-  "AllowedEnvironments": ["Synergy"],
+  "AllowedEnvironments": ["CRM"],
   "AllowedMethods": ["GET", "POST", "PATCH"],
   "Procedure": "Portway.usp_ManageCompanyEmployees",
   "PrimaryKey": "EmployeeId",
