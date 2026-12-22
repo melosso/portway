@@ -60,4 +60,4 @@ docker exec <container> dotnet /app/PortwayApi.dll accounts create <username> <p
 
 :::
 
-Further subcommands: `promote`, `demote`, `enable`, `disable`, `delete`. A command that would leave no active administrator is refused.
+Further subcommands: `promote`, `demote`, `enable`, `disable`, `delete` and `rename`.

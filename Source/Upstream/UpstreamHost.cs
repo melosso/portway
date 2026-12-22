@@ -33,7 +33,7 @@ public static partial class UpstreamHost
     public static WebApplication Create(params string[] args)
     {
         var builder = WebApplication.CreateSlimBuilder(args);
-        builder.WebHost.UseUrls(builder.Configuration["urls"] ?? "http://localhost:8020;http://localhost:8021");
+        builder.WebHost.UseUrls(builder.Configuration["urls"] ?? "http://localhost:8020");
         builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
         var app = builder.Build();
 

@@ -67,6 +67,7 @@ public static class AccountsCli
             ["password", var user, var password] => await SetPasswordAsync(db, user, password),
             ["create", var user, var password] => await CreateAsync(db, user, password, AdminUserRoles.Administrator),
             ["create", var user, var password, var role] => await CreateAsync(db, user, password, role),
+            ["rename", var user, var newName] => await RenameAsync(db, user, newName),
             ["promote", var user] => await SetRoleAsync(db, user, AdminUserRoles.Administrator),
             ["demote", var user] => await SetRoleAsync(db, user, AdminUserRoles.Viewer),
             ["enable", var user] => await SetActiveAsync(db, user, true),
@@ -160,6 +161,28 @@ public static class AccountsCli
         await db.SaveChangesAsync();
 
         Console.WriteLine($"Created {username} as {role}.");
+        return 0;
+    }
+
+    internal static async Task<int> RenameAsync(AuthDbContext db, string username, string newName)
+    {
+        if (await FindAsync(db, username) is not { } account) return 1;
+
+        if (AdminUserService.ValidateUsername(newName) is { } problem)
+        {
+            Console.Error.WriteLine(problem);
+            return 1;
+        }
+        if (await db.AdminUsers.AnyAsync(u => u.Username == newName))
+        {
+            Console.Error.WriteLine($"\"{newName}\" is already taken.");
+            return 1;
+        }
+
+        account.Username = newName;
+        await db.SaveChangesAsync();
+
+        Console.WriteLine($"Renamed {username} to {newName}.");
         return 0;
     }
 
@@ -296,6 +319,7 @@ public static class AccountsCli
         Console.WriteLine($"  {me} accounts list");
         Console.WriteLine($"  {me} accounts create <username> <password> [administrator|viewer]");
         Console.WriteLine($"  {me} accounts password <username> <password>");
+        Console.WriteLine($"  {me} accounts rename <username> <new-username>");
         Console.WriteLine($"  {me} accounts promote <username>");
         Console.WriteLine($"  {me} accounts demote <username>");
         Console.WriteLine($"  {me} accounts enable <username>");
