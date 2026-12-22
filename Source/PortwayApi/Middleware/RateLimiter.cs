@@ -129,58 +129,11 @@ public sealed class RateLimiter
             return;
         }
 
-        // Get client IP
-        string clientIp = GetClientIpAddress(context);
         var now = _timeProvider.GetUtcNow();
-
-        // Fast check - if this IP is in our blocked list, return 429 immediately
-        if (_state.BlockedIps.TryGetValue(clientIp, out var blockInfo))
-        {
-            // If still blocked
-            if (now < blockInfo.BlockedUntil)
-            {
-                // Only log if enough time has passed since last log for this IP
-                bool shouldLog = (now - blockInfo.LastLogged) >= _logSuppressDuration;
-
-                if (shouldLog)
-                {
-                    // Update last logged time
-                    _state.BlockedIps[clientIp] = (blockInfo.BlockedUntil, now);
-
-                    // Calculate remaining seconds
-                    int remainingSeconds = (int)(blockInfo.BlockedUntil - now).TotalSeconds;
-                    Log.Information("IP {IP} still rate limited for {Seconds} more seconds", clientIp, remainingSeconds);
-                }
-
-                // Always respond with 429, but don't always log
-                int retryAfterSeconds = (int)(blockInfo.BlockedUntil - now).TotalSeconds;
-                await RespondWithRateLimit(context, clientIp, retryAfterSeconds, _settings.IpLimit, _settings.IpWindowSeconds, "ip", shouldLog);
-                return;
-            }
-            else
-            {
-                // removes the entry if it still contains the expired block
-                _state.BlockedIps.TryRemove(KeyValuePair.Create(clientIp, blockInfo));
-                Log.Information("Rate limit for IP {IP} has expired, allowing traffic", clientIp);
-            }
-        }
-
-        // IP-based rate limiting
-        var ipLease = await _store.TryConsumeAsync($"ip:{clientIp}", _settings.IpLimit, _settings.IpWindowSeconds, context.RequestAborted);
-
-        if (!ipLease.Allowed)
-        {
-            // Deliberate penalty box: an overflowing IP is blocked for the full window as a deterrent
-            var blockedUntil = now.AddSeconds(_settings.IpWindowSeconds);
-            _state.BlockedIps[clientIp] = (blockedUntil, now); // Log this first violation
-
-            Log.Warning("IP {IP} has exceeded rate limit, blocking for {Seconds}s", clientIp, _settings.IpWindowSeconds);
-            await RespondWithRateLimit(context, clientIp, _settings.IpWindowSeconds, _settings.IpLimit, _settings.IpWindowSeconds, "ip", true);
-            return;
-        }
 
         // Extract token for rate limiting (auth is enforced by TokenAuthMiddleware)
         string? token = null;
+        RateLimitLease? ipLease = null;
         RateLimitLease? tokenLease = null;
         var tokenWindow = 0;
         if (context.Request.Headers.TryGetValue("Authorization", out var authHeader))
@@ -188,6 +141,13 @@ public sealed class RateLimiter
             var auth = authHeader.ToString();
             if (auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
                 token = auth["Bearer ".Length..].Trim();
+        }
+
+        if (token is null || !await IsVerifiedTokenAsync(context, token))
+        {
+            ipLease = await TryConsumeIpAsync(context, now);
+            if (ipLease is null)
+                return;
         }
 
         if (token != null)
@@ -260,13 +220,81 @@ public sealed class RateLimiter
             // Report the most restrictive lease: token when present, IP otherwise
             if (tokenLease is { } tl)
                 AddRateLimitHeaders(context.Response, tl, "token", tokenWindow, _timeProvider.GetUtcNow());
-            else
-                AddRateLimitHeaders(context.Response, ipLease, "ip", _settings.IpWindowSeconds, _timeProvider.GetUtcNow());
+            else if (ipLease is { } il)
+                AddRateLimitHeaders(context.Response, il, "ip", _settings.IpWindowSeconds, _timeProvider.GetUtcNow());
 
             return Task.CompletedTask;
         });
 
         await _next(context);
+    }
+
+    private async Task<RateLimitLease?> TryConsumeIpAsync(HttpContext context, DateTimeOffset now)
+    {
+        // Get client IP
+        string clientIp = GetClientIpAddress(context);
+
+        // Fast check - if this IP is in our blocked list, return 429 immediately
+        if (_state.BlockedIps.TryGetValue(clientIp, out var blockInfo))
+        {
+            // If still blocked
+            if (now < blockInfo.BlockedUntil)
+            {
+                // Only log if enough time has passed since last log for this IP
+                bool shouldLog = (now - blockInfo.LastLogged) >= _logSuppressDuration;
+
+                if (shouldLog)
+                {
+                    // Update last logged time
+                    _state.BlockedIps[clientIp] = (blockInfo.BlockedUntil, now);
+
+                    // Calculate remaining seconds
+                    int remainingSeconds = (int)(blockInfo.BlockedUntil - now).TotalSeconds;
+                    Log.Information("IP {IP} still rate limited for {Seconds} more seconds", clientIp, remainingSeconds);
+                }
+
+                // Always respond with 429, but don't always log
+                int retryAfterSeconds = (int)(blockInfo.BlockedUntil - now).TotalSeconds;
+                await RespondWithRateLimit(context, clientIp, retryAfterSeconds, _settings.IpLimit, _settings.IpWindowSeconds, "ip", shouldLog);
+                return null;
+            }
+            else
+            {
+                // removes the entry if it still contains the expired block
+                _state.BlockedIps.TryRemove(KeyValuePair.Create(clientIp, blockInfo));
+                Log.Information("Rate limit for IP {IP} has expired, allowing traffic", clientIp);
+            }
+        }
+
+        // IP-based rate limiting
+        var ipLease = await _store.TryConsumeAsync($"ip:{clientIp}", _settings.IpLimit, _settings.IpWindowSeconds, context.RequestAborted);
+
+        if (!ipLease.Allowed)
+        {
+            // Deliberate penalty box: an overflowing IP is blocked for the full window as a deterrent
+            var blockedUntil = now.AddSeconds(_settings.IpWindowSeconds);
+            _state.BlockedIps[clientIp] = (blockedUntil, now); // Log this first violation
+
+            Log.Warning("IP {IP} has exceeded rate limit, blocking for {Seconds}s", clientIp, _settings.IpWindowSeconds);
+            await RespondWithRateLimit(context, clientIp, _settings.IpWindowSeconds, _settings.IpLimit, _settings.IpWindowSeconds, "ip", true);
+            return null;
+        }
+
+        return ipLease;
+    }
+
+    private static async Task<bool> IsVerifiedTokenAsync(HttpContext context, string token)
+    {
+        try
+        {
+            return context.RequestServices?.GetService<TokenService>() is { } tokenService
+                && await tokenService.IsIndexedTokenAsync(token);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Token lookup for rate limiting failed, using the IP limit");
+            return false;
+        }
     }
 
     // Resolves the effective token limit from the token record, global settings when absent

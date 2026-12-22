@@ -73,6 +73,21 @@ public sealed class TokenLookupTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task IndexedLookup_AcceptsActiveTokensOnly()
+    {
+        var username = $"t-{Guid.NewGuid():N}";
+        var token = await _tokens.GenerateTokenAsync(username, ct: TestContext.Current.CancellationToken);
+        Assert.True(await _tokens.IsIndexedTokenAsync(token));
+        Assert.False(await _tokens.IsIndexedTokenAsync("not-a-token"));
+
+        var stored = await _db.Tokens.SingleAsync(t => t.Username == username, TestContext.Current.CancellationToken);
+        stored.RevokedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        Assert.False(await _tokens.IsIndexedTokenAsync(token));
+    }
+
+    [Fact]
     public async Task SeedTokenVerifiesWithFullAccess()
     {
         const string token = "demo-seed-token-0123456789abcdef0123";

@@ -202,6 +202,18 @@ public class TokenService
         return null;
     }
 
+    public virtual async Task<bool> IsIndexedTokenAsync(string token)
+    {
+        var cacheKey = TokenVerificationCache.BuildKey(token);
+        if (_tokenCache.TryGet(cacheKey, out _))
+            return true;
+        if (_tokenCache.IsKnownMiss(cacheKey))
+            return false;
+
+        var lookup = TokenVerificationCache.HashToken(token);
+        return await _dbContext.Tokens.AsNoTracking().Where(AuthToken.Active).AnyAsync(t => t.TokenLookup == lookup);
+    }
+
     /// <summary>
     /// Matches tokens stored before TokenLookup existed; constant-time PBKDF2 comparison per row
     /// </summary>

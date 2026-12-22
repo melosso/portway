@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -296,5 +297,46 @@ public class RateLimiterTests
         ctx = await ViolateOnceAsync(limiter, "reformed-token");
 
         Assert.Equal("60", ctx.Response.Headers.RetryAfter.ToString());
+    }
+
+    private static DefaultHttpContext ContextWithTokenService(string? bearerToken, params string[] validTokens)
+    {
+        var tokens = new Mock<PortwayApi.Auth.TokenService>(null!, null!) { CallBase = false };
+        tokens.Setup(t => t.IsIndexedTokenAsync(It.IsAny<string>())).ReturnsAsync((string t) => validTokens.Contains(t));
+        var context = BuildContext(bearerToken: bearerToken);
+        context.RequestServices = new ServiceCollection().AddSingleton(tokens.Object).BuildServiceProvider();
+        return context;
+    }
+
+    [Fact]
+    public async Task BlockedIp_AcceptsAVerifiedToken()
+    {
+        var limiter = CreateRateLimiter(_ => Task.CompletedTask, ipLimit: 1);
+        await limiter.InvokeAsync(ContextWithTokenService(null, "good-token"));
+        var refused = ContextWithTokenService(null, "good-token");
+        await limiter.InvokeAsync(refused);
+        var unknown = ContextWithTokenService("bad-token", "good-token");
+        await limiter.InvokeAsync(unknown);
+        var verified = ContextWithTokenService("good-token", "good-token");
+        await limiter.InvokeAsync(verified);
+
+        Assert.Equal(429, refused.Response.StatusCode);
+        Assert.Equal(429, unknown.Response.StatusCode);
+        Assert.Equal(200, verified.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task VerifiedToken_UsesItsOwnBucketOnly()
+    {
+        var limiter = CreateRateLimiter(_ => Task.CompletedTask, ipLimit: 1, tokenLimit: 2);
+        var statuses = new List<int>();
+        foreach (var token in new[] { "first", "first", "first", "second", "anonymous-ip" })
+        {
+            var context = ContextWithTokenService(token == "anonymous-ip" ? null : token, "first", "second");
+            await limiter.InvokeAsync(context);
+            statuses.Add(context.Response.StatusCode);
+        }
+
+        Assert.Equal([200, 200, 429, 200, 200], statuses);
     }
 }
