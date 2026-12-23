@@ -1,50 +1,43 @@
 using Microsoft.OData.Edm;
 using Microsoft.OData.UriParser;
-using SqlKata;
 
 namespace PortwayApi.Helpers;
 
 internal static class ODataLikeGuard
 {
-    private const string EscapeCharacter = "!";
-    private const string Wildcards = "%_[";
     private const int MaxExpressionDepth = 800;
     private static readonly EdmModel EmptyModel = new();
 
-    public static void Apply(Query query, string? filter)
+    public static void Check(string? filter)
     {
-        if (string.IsNullOrWhiteSpace(filter))
-            return;
-
-        var exactValues = new HashSet<string>(StringComparer.Ordinal);
-        CheckComparisons(new UriQueryExpressionParser(EmptyModel, MaxExpressionDepth).ParseFilter(filter), exactValues);
-        EscapeWildcards(query, exactValues);
+        if (!string.IsNullOrWhiteSpace(filter))
+            CheckComparisons(new UriQueryExpressionParser(EmptyModel, MaxExpressionDepth).ParseFilter(filter));
     }
 
-    private static void CheckComparisons(QueryToken? token, HashSet<string> exactValues)
+    private static void CheckComparisons(QueryToken? token)
     {
         switch (token)
         {
             case UnaryOperatorToken unary:
-                CheckComparisons(unary.Operand, exactValues);
+                CheckComparisons(unary.Operand);
                 break;
             case BinaryOperatorToken { OperatorKind: BinaryOperatorKind.And or BinaryOperatorKind.Or } logical:
-                CheckComparisons(logical.Left, exactValues);
-                CheckComparisons(logical.Right, exactValues);
+                CheckComparisons(logical.Left);
+                CheckComparisons(logical.Right);
                 break;
             case BinaryOperatorToken { Left: FunctionCallToken call } comparison:
-                CheckFunction(call, comparison.OperatorKind, comparison.Right as LiteralToken, exactValues);
+                CheckFunction(call, comparison.OperatorKind, comparison.Right as LiteralToken);
                 break;
             case BinaryOperatorToken { Right: FunctionCallToken call } mirrored:
                 var kind = mirrored.OperatorKind == BinaryOperatorKind.LessThanOrEqual ? BinaryOperatorKind.GreaterThanOrEqual
                     : mirrored.OperatorKind == BinaryOperatorKind.GreaterThanOrEqual ? BinaryOperatorKind.LessThanOrEqual
                     : mirrored.OperatorKind;
-                CheckFunction(call, kind, mirrored.Left as LiteralToken, exactValues);
+                CheckFunction(call, kind, mirrored.Left as LiteralToken);
                 break;
         }
     }
 
-    private static void CheckFunction(FunctionCallToken call, BinaryOperatorKind kind, LiteralToken? literal, HashSet<string> exactValues)
+    private static void CheckFunction(FunctionCallToken call, BinaryOperatorKind kind, LiteralToken? literal)
     {
         var supported = call.Name.ToLowerInvariant() switch
         {
@@ -54,32 +47,5 @@ internal static class ODataLikeGuard
         };
         if (!supported)
             throw new NotSupportedException($"Function '{call.Name}' does not support operator '{kind}' with this value in $filter");
-
-        if (literal?.Value is string text)
-            exactValues.Add(text);
-    }
-
-    private static void EscapeWildcards(Query query, HashSet<string> exactValues)
-    {
-        foreach (var clause in query.Clauses)
-        {
-            if (clause is NestedCondition<Query> nested)
-                EscapeWildcards(nested.Query, exactValues);
-            else if (clause is BasicStringCondition { Value: string value } condition
-                     && (condition.Operator != "like" || (!condition.CaseSensitive && exactValues.Contains(value)))
-                     && value.AsSpan().ContainsAny(Wildcards))
-            {
-                condition.EscapeCharacter = EscapeCharacter;
-                condition.Value = Escape(value);
-            }
-        }
-    }
-
-    private static string Escape(string value)
-    {
-        var escaped = value.Replace(EscapeCharacter, EscapeCharacter + EscapeCharacter);
-        foreach (var wildcard in Wildcards)
-            escaped = escaped.Replace(wildcard.ToString(), EscapeCharacter + wildcard);
-        return escaped;
     }
 }

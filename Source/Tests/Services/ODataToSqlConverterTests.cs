@@ -86,7 +86,7 @@ public class ODataToSqlConverterTests
     }
 
     [Theory]
-    [InlineData("tolower(Code) eq 'a_1'", "a!_1")]
+    [InlineData("tolower(Code) eq 'a_1'", "a_1")]
     [InlineData("contains(Code,'5%')", "%5!%%")]
     [InlineData("startswith(Code,'A_')", "A!_%")]
     [InlineData("endswith(Code,'x!')", "%x!")]
@@ -112,9 +112,9 @@ public class ODataToSqlConverterTests
         Assert.Throws<NotSupportedException>(() => _converter.ConvertToSQL("dbo.Items", new Dictionary<string, string> { ["filter"] = filter }, SqlProviderType.SqlServer));
 
     [Theory]
-    [InlineData("indexof(Code,'a') eq -1")]
-    [InlineData("indexof(Code,'a') ge 0")]
-    [InlineData("0 le indexof(Code,'a')")]
-    public void IndexOf_ContainmentComparison_IsAccepted(string filter) =>
-        Assert.Contains("like", _converter.ConvertToSQL("dbo.Items", new Dictionary<string, string> { ["filter"] = filter }, SqlProviderType.SqlServer).Item1);
+    [InlineData("indexof(Code,'a') eq -1", "like")]
+    [InlineData("indexof(Code,'a') ge 0", "CHARINDEX")]
+    [InlineData("0 le indexof(Code,'a')", "CHARINDEX")]
+    public void IndexOf_ContainmentComparison_IsAccepted(string filter, string expected) =>
+        Assert.Contains(expected, _converter.ConvertToSQL("dbo.Items", new Dictionary<string, string> { ["filter"] = filter }, SqlProviderType.SqlServer).Item1);
 }

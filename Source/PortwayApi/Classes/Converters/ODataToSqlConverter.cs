@@ -1,5 +1,7 @@
+using PortwayApi.Services;
 using PortwayApi.Services.Providers;
 using PortwayApi.Interfaces;
+using SqlKata;
 using SqlKata.Compilers;
 using Serilog;
 using PortwayApi.Helpers;
@@ -15,8 +17,11 @@ public sealed class ODataToSqlConverter : IODataToSqlConverter
     private readonly IReadOnlyDictionary<SqlProviderType, ISqlProvider> _providers;
     private readonly IReadOnlyDictionary<SqlProviderType, DynamicODataToSQL.ODataToSqlConverter> _converters;
 
-    public ODataToSqlConverter(IEnumerable<ISqlProvider> providers)
+    private readonly SqlMetadataService? _metadata;
+
+    public ODataToSqlConverter(IEnumerable<ISqlProvider> providers, SqlMetadataService? metadata = null)
     {
+        _metadata = metadata;
         _providers = providers.ToDictionary(p => p.ProviderType);
         _compilers = _providers.ToDictionary(p => p.Key, p => p.Value.GetCompiler());
         _converters = _compilers.ToDictionary(p => p.Key, p => new DynamicODataToSQL.ODataToSqlConverter(new DynamicODataToSQL.EdmModelBuilder(), p.Value));
@@ -136,7 +141,10 @@ public sealed class ODataToSqlConverter : IODataToSqlConverter
             Log.Debug("Applied $orderby: {OrderBy}", orderby);
 
         var kata = dynamicConverter.ConvertToSQLKataQuery(fullTableName, forkParams, count, true);
-        ODataLikeGuard.Apply(kata, filter);
+        ODataLikeGuard.Check(filter);
+        // sqlite stores dates in text columns
+        if (providerType != SqlProviderType.Sqlite && TextColumns(sqlEndpoints, schema, tableName, fullTableName) is { Count: > 0 } textColumns)
+            RestoreText(kata, dynamicConverter.ConvertToSQLKataQuery(fullTableName, forkParams, count, false), textColumns);
         kata = TenantSql.Apply(kata, fullTableName, tenants);
         if (expandSpecs is { Count: > 0 })
             kata = OdataExpandJoinBuilder.Apply(kata, fullTableName, expandSpecs);
@@ -151,6 +159,35 @@ public sealed class ODataToSqlConverter : IODataToSqlConverter
             Log.Debug("Parameters: {Parameters}", string.Join(", ", parameters.Select(p => $"{p.Key}={p.Value}")));
 
         return (sqlQuery, parameters);
+    }
+
+    private HashSet<string> TextColumns(IReadOnlyDictionary<string, EndpointDefinition> sqlEndpoints, string schema, string tableName, string fullTableName) =>
+        sqlEndpoints
+            .Where(e => string.Equals(e.Value.DatabaseObjectName, tableName, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(e.Value.DatabaseSchema ?? "dbo", schema, StringComparison.OrdinalIgnoreCase))
+            .SelectMany(e => _metadata?.GetObjectMetadata(e.Key) ?? [])
+            .Where(column => column.ClrType == "System.String")
+            .Select(column => $"{fullTableName}.{column.DatabaseColumnName}")
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    // both queries come from the same filter, their where clauses match by position
+    private static void RestoreText(Query query, Query unparsed, HashSet<string> textColumns)
+    {
+        foreach (var (clause, source) in query.GetComponents("where").Zip(unparsed.GetComponents("where")))
+        {
+            switch (clause, source)
+            {
+                case (NestedCondition<Query> nested, NestedCondition<Query> nestedSource):
+                    RestoreText(nested.Query, nestedSource.Query, textColumns);
+                    break;
+                case (BasicCondition { Value: DateTime } condition, BasicCondition text) when textColumns.Contains(condition.Column):
+                    condition.Value = text.Value;
+                    break;
+                case (InCondition<object> list, InCondition<object> text) when textColumns.Contains(list.Column):
+                    list.Values = text.Values;
+                    break;
+            }
+        }
     }
 
     /// <summary>

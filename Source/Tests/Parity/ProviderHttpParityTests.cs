@@ -39,6 +39,7 @@ public abstract class ProviderHttpParityTests<TFixture> : ApiTestBase, IDisposab
         WriteEndpoint("Text", TableEndpoint(fixture.QualifiedTextKeysTable, "Id", "Name"));
         WriteEndpoint("TextAliased", TableEndpoint(fixture.QualifiedTextKeysTable, "Id", "Name;Label"));
         WriteEndpoint("Int", TableEndpoint(fixture.QualifiedProductsTable, "Id", "Name", "Price"));
+        WriteEndpoint("Dates", TableEndpoint(fixture.QualifiedProductsTable, "Id", "Name", "ReleasedAt;Released"));
         WriteEndpoint("IntCopy", TableEndpoint(fixture.QualifiedProductsTable, "Id", "Name"));
         var readOnly = TableEndpoint(fixture.QualifiedProductsTable, "Id", "Name");
         readOnly["AllowedMethods"] = new[] { "GET" };
@@ -101,7 +102,7 @@ public abstract class ProviderHttpParityTests<TFixture> : ApiTestBase, IDisposab
             _testEnvironmentSettings, _ => Task.FromResult(fixture.ConnectionString), CancellationToken.None).GetAwaiter().GetResult();
         _mockSqlMetadataService.Object.RefreshAsync(CancellationToken.None).GetAwaiter().GetResult();
 
-        var converter = new ODataToSqlConverter([new MsSqlProvider(), new PostgreSqlProvider(), new MySqlProvider(), new SqliteProvider()]);
+        var converter = new ODataToSqlConverter([new MsSqlProvider(), new PostgreSqlProvider(), new MySqlProvider(), new SqliteProvider()], _mockSqlMetadataService.Object);
         _mockODataToSqlConverter
             .Setup(c => c.ConvertToSQL(It.IsAny<string>(), It.IsAny<Dictionary<string, string>>(), It.IsAny<SqlProviderType>()))
             .Returns((string e, Dictionary<string, string> o, SqlProviderType p) => converter.ConvertToSQL(e, o, p));
@@ -111,6 +112,9 @@ public abstract class ProviderHttpParityTests<TFixture> : ApiTestBase, IDisposab
         _mockODataToSqlConverter
             .Setup(c => c.ConvertToSQL(It.IsAny<string>(), It.IsAny<Dictionary<string, string>>(), It.IsAny<SqlProviderType>()))
             .Returns((string e, Dictionary<string, string> o, SqlProviderType p) => converter.ConvertToSQL(e, o, p));
+        _mockODataToSqlConverter
+            .Setup(c => c.ConvertToCountSQL(It.IsAny<string>(), It.IsAny<Dictionary<string, string>>(), It.IsAny<SqlProviderType>()))
+            .Returns((string e, Dictionary<string, string> o, SqlProviderType p) => converter.ConvertToCountSQL(e, o, p));
         _mockODataToSqlConverter
             .Setup(c => c.ConvertToSQL(It.IsAny<string>(), It.IsAny<Dictionary<string, string>>(), It.IsAny<SqlProviderType>(), It.IsAny<IReadOnlyList<EndpointRelationship>?>(), It.IsAny<IReadOnlyList<TenantPredicate>>()))
             .Returns((string e, Dictionary<string, string> o, SqlProviderType p, IReadOnlyList<EndpointRelationship>? r, IReadOnlyList<TenantPredicate> t) => converter.ConvertToSQL(e, o, p, r, t));
@@ -377,6 +381,36 @@ public abstract class ProviderHttpParityTests<TFixture> : ApiTestBase, IDisposab
         Assert.Contains("Before", (await Send(HttpMethod.Get, Url("IntReadOnly", "(9004)"))).Body);
 
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Delete, Url("Int", "(9004)"))).Status);
+    }
+
+    [DockerFact]
+    public async Task QuotedDate_MatchesTextAndDateColumns()
+    {
+        Assert.SkipWhen(_fixture.ProviderType == SqlProviderType.Sqlite, "sqlite has no date column type");
+
+        Assert.Equal(HttpStatusCode.Created, (await Send(HttpMethod.Post, Url("Int"), """{ "Id": 9005, "Name": "2024-01-15", "Price": 1 }""")).Status);
+        try
+        {
+            foreach (var (filter, expected) in new[]
+            {
+                ("Name eq '2024-01-15'", new[] { 9005 }),
+                ("Name in ('2024-01-15','Anvil')", [1, 9005]),
+                ("not (Name ne '2024-01-15')", [9005]),
+                ("Released eq '2024-01-15'", [2]),
+                ("Released in ('2024-01-15','2024-06-01')", [2, 4]),
+                ("Name eq '2024-01-15' or (Released gt '2024-01-15' and Id lt 5)", [4, 9005])
+            })
+            {
+                var (status, body) = await Send(HttpMethod.Get, Url("Dates", $"?$orderby=Id&$count=true&$filter={filter}"));
+
+                Assert.True(status == HttpStatusCode.OK, $"{filter}: {body}");
+                Assert.Equal(expected, JsonDocument.Parse(body).RootElement.GetProperty("value").EnumerateArray().Select(row => row.GetProperty("Id").GetInt32()));
+            }
+        }
+        finally
+        {
+            await Send(HttpMethod.Delete, Url("Dates", "(9005)"));
+        }
     }
 
     [DockerFact]

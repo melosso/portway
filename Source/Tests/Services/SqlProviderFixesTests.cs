@@ -120,6 +120,17 @@ public class ODataColumnAllowlistTests
     }
 
     [Theory]
+    [InlineData("Price eq 1", " or Price eq 1")]
+    [InlineData("Price", " add 1")]
+    public void OversizedExpression_IsRefused(string start, string repeated)
+    {
+        var expression = start + string.Concat(Enumerable.Repeat(repeated, 200_000));
+
+        Assert.Equal([ColumnMappingHelper.InvalidExpression], ColumnMappingHelper.FindDisallowedFilterColumns(expression, Aliases));
+        Assert.Equal([ColumnMappingHelper.InvalidExpression], ColumnMappingHelper.FindDisallowedOrderByColumns(expression, Aliases));
+    }
+
+    [Theory]
     [InlineData("Price desc, Name asc")]
     [InlineData("tolower(Name) DESC")]
     [InlineData("")]

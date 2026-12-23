@@ -101,6 +101,7 @@ public sealed class ReadOptionsContractTests : ApiTestBase, IDisposable
     [Theory]
     [InlineData(Sql + "?$search=x")]
     [InlineData(Sql + "?$apply=aggregate(Code with countdistinct as N)")]
+    [InlineData(Sql + "?$compute=Secret as S")]
     [InlineData(Sql + "?$format=xml")]
     [InlineData(Sql + "?$foo=1")]
     [InlineData("/api/500/ReadContract/Generated?$count=true")]

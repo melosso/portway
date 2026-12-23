@@ -33,6 +33,8 @@ public sealed class SqlODataReadTests : ApiTestBase, IDisposable
             connection.Execute("""
                 CREATE TABLE Warehouses (Id INTEGER PRIMARY KEY, Code TEXT NOT NULL, CountryCode TEXT NOT NULL);
                 INSERT INTO Warehouses VALUES (1, 'A', 'NL'), (2, 'B', 'DE'), (3, 'C', 'SG');
+                CREATE TABLE Wild (Id INTEGER PRIMARY KEY, Code TEXT NOT NULL);
+                INSERT INTO Wild VALUES (1, 'a_b'), (2, 'axb'), (3, '50%off'), (4, 'x[1]y');
                 CREATE TABLE Countries (Code TEXT PRIMARY KEY, Name TEXT NOT NULL, Secret TEXT);
                 INSERT INTO Countries VALUES ('NL', 'Netherlands', 's1'), ('DE', 'Germany', 's2');
                 """);
@@ -50,6 +52,15 @@ public sealed class SqlODataReadTests : ApiTestBase, IDisposable
             Relationships = new[] { Relation("CountryInfo", "Countries"), Relation("Hidden", "HiddenCountries"), Relation("OtherEnv", "OtherEnvCountries") }
         });
         WriteEndpoint("Countries", Countries());
+        WriteEndpoint("Wild", new
+        {
+            DatabaseObjectName = "Wild",
+            DatabaseObjectType = "Table",
+            AllowedEnvironments = new[] { Env },
+            AllowedMethods = new[] { "GET", "QUERY" },
+            PrimaryKey = "Id",
+            AllowedColumns = new[] { "Id", "Code" }
+        });
         WriteEndpoint("HiddenCountries", Countries(enabled: false));
         WriteEndpoint("OtherEnvCountries", Countries(environment: "OTHER"));
         EndpointHandler.ReloadAllEndpoints();
@@ -214,7 +225,6 @@ public sealed class SqlODataReadTests : ApiTestBase, IDisposable
     [InlineData("$orderby=Code,")]
     [InlineData("$filter=1 eq 1")]
     [InlineData("$filter=Code eq 'x' or 1 eq 1")]
-    [InlineData("$filter=Id add 1 gt 2")]
     [InlineData("$orderby=1")]
     public async Task MalformedOrUnsupportedODataIsInvalidQuery(string option)
     {
@@ -270,9 +280,24 @@ public sealed class SqlODataReadTests : ApiTestBase, IDisposable
     [InlineData("tolower(Code) eq '_'", 0)]
     [InlineData("contains(Code,'%25')", 0)]
     [InlineData("tolower(Code) eq 'a'", 1)]
-    public async Task StringFunctionFilter_MatchesWildcardsLiterally(string filter, int rows)
+    [InlineData("Id add 1 gt 2", 2)]
+    public async Task FunctionFilter_ReturnsMatchingRows(string filter, int rows)
     {
         var (status, body, _) = await Send($"{Warehouses}?$filter={filter}");
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal(rows, body.GetProperty("value").GetArrayLength());
+    }
+
+    [Theory]
+    [InlineData("contains(Code,'_')", 1)]
+    [InlineData("contains(Code,'%25')", 1)]
+    [InlineData("startswith(Code,'a_b')", 1)]
+    [InlineData("endswith(Code,'%25off')", 1)]
+    [InlineData("contains(Code,'ax')", 1)]
+    public async Task WildcardCharacterMatchesItself(string filter, int rows)
+    {
+        var (status, body, _) = await Send($"/api/{Env}/OdataRead/Wild?$filter={filter}");
 
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Equal(rows, body.GetProperty("value").GetArrayLength());

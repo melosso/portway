@@ -2,6 +2,7 @@ using Microsoft.OData;
 using Microsoft.OData.Edm;
 using Microsoft.OData.UriParser;
 using Serilog;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 
 namespace PortwayApi.Helpers;
@@ -38,7 +39,7 @@ public static class ColumnMappingHelper
             foreach (var expression in expressions)
                 CollectColumns(new UriQueryExpressionParser(EmptyModel, MaxExpressionDepth).ParseFilter(expression), names);
         }
-        catch (ODataException)
+        catch (Exception ex) when (ex is ODataException or InsufficientExecutionStackException)
         {
             return [InvalidExpression];
         }
@@ -51,6 +52,8 @@ public static class ColumnMappingHelper
 
     private static void CollectColumns(QueryToken? token, List<string> names)
     {
+        // MaxExpressionDepth does not limit operator chains
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         switch (token)
         {
             case null or LiteralToken or CollectionLiteralToken:
